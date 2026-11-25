@@ -36,7 +36,7 @@ this subskill unless the task explicitly asks for it.
 - Static output only: PNG figures, CSV tables, and one self-contained HTML
   report. No interactive dashboards, tile maps, or web apps.
 - Two statistical figures and one comparison/correlation analysis per category,
-  plus one geospatial context map.
+  plus a per-field weather trajectory figure and one geospatial context map.
 - Keep committed figures small (target < 1 MB each, dpi 150). Do not commit raw
   runtime data or geospatial payloads.
 - Standard data stack only: pandas, numpy, scipy, matplotlib, seaborn,

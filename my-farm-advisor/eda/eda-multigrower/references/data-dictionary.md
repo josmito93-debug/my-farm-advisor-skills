@@ -91,5 +91,6 @@ field-year. Corn-share correlations use the 2021–2023 overlap between CDL
 
 The figures are drawn from the same derived frames, not from these CSVs:
 `fig01`/`fig02` from per-field geometry, `fig03`/`fig04` from field-year
-seasonal weather, `fig05`/`fig06` from field-year CDL composition, and
-`map01` from boundary polygons plus geoadmin state/county layers.
+seasonal weather, `fig07` from each field's own five-season trajectory,
+`fig05`/`fig06` from field-year CDL composition, and `map01` from boundary
+polygons plus geoadmin state/county layers.

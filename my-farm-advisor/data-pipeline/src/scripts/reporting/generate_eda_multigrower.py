@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Field-level EDA across growers: boundaries, weather, and CDL cropland.
 
-Builds the Assignment 2 multigrower EDA package: six statistical figures,
-three comparison/correlation tables, one static geospatial map, and a
+Builds the Assignment 2 multigrower EDA package: seven statistical figures
+(two per category plus per-field weather trajectories), three
+comparison/correlation tables, one static geospatial map, and a
 self-contained single-page HTML report.
 
 Reads only existing runtime artifacts under DATA_PIPELINE_DATA_ROOT:
@@ -310,6 +311,8 @@ def fig_boundary_area(growers: list[GrowerData], out: Path) -> None:
         legend=False,
         alpha=0.30,
     )
+    # Deterministic point jitter so regenerated figures are byte-stable.
+    np.random.seed(42)
     sns.stripplot(
         data=frame,
         x="grower",
@@ -448,6 +451,95 @@ def fig_weather_gdd(growers: list[GrowerData], seasons: pd.DataFrame, out: Path)
     fig.suptitle("Seasonal growing degree days by year, faceted by grower", fontsize=13, fontweight="bold")
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(out / "fig03_weather_seasonal_gdd.png")
+    plt.close(fig)
+
+
+def field_trajectory_stats(seasons: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """Within-field, across-year weather movement for each grower.
+
+    Uses only field-year pairs present for every season year, so each field
+    contributes a complete trajectory.
+    """
+    stats_by_grower: dict[str, dict[str, float]] = {}
+    for label, subset in seasons.groupby("grower"):
+        pivot = subset.pivot_table(
+            index="field_id", columns="year", values="gdd_total"
+        ).dropna(axis=1, how="any")
+        if pivot.shape[0] < 2 or pivot.shape[1] < 3:
+            continue
+        ranges = pivot.max(axis=1) - pivot.min(axis=1)
+        corr = pivot.T.corr(method="spearman").to_numpy()
+        upper = corr[np.triu_indices_from(corr, k=1)]
+        stats_by_grower[str(label)] = {
+            "fields": float(pivot.shape[0]),
+            "years": float(pivot.shape[1]),
+            "median_range": float(ranges.median()),
+            "min_range": float(ranges.min()),
+            "max_range": float(ranges.max()),
+            "median_rho": float(np.nanmedian(upper)),
+            "min_rho": float(np.nanmin(upper)),
+        }
+    return stats_by_grower
+
+
+def fig_weather_field_trajectories(
+    growers: list[GrowerData], seasons: pd.DataFrame, out: Path
+) -> None:
+    """One line per field across 2021-2025, faceted by grower."""
+    years = sorted(seasons["year"].unique())
+    fig, axes = plt.subplots(1, len(growers), figsize=(12.8, 4.9), sharey=True)
+    if len(growers) == 1:
+        axes = [axes]
+    for ax, grower in zip(axes, growers):
+        subset = seasons[seasons["grower"] == grower.label]
+        for _, line in subset.groupby("field_id"):
+            line = line.sort_values("year")
+            ax.plot(
+                line["year"],
+                line["gdd_total"],
+                color=grower.color,
+                alpha=0.45,
+                linewidth=1.2,
+                marker="o",
+                markersize=3.0,
+            )
+        mean_line = subset.groupby("year")["gdd_total"].mean().reindex(years)
+        ax.plot(
+            mean_line.index,
+            mean_line.values,
+            color="#1d2329",
+            linewidth=2.4,
+            marker="D",
+            markersize=5,
+            markerfacecolor="white",
+            markeredgecolor="#1d2329",
+            label="grower mean",
+            zorder=6,
+        )
+        ax.set_title(
+            f"{grower.label}: {grower.county} County\n"
+            f"{subset['field_id'].nunique()} fields x {len(years)} seasons",
+            fontsize=11,
+        )
+        ax.set_xticks(years)
+        ax.set_xticklabels([str(year) for year in years], fontsize=9)
+        ax.set_xlabel("")
+        ax.tick_params(axis="x", length=0)
+    axes[0].set_ylabel("Seasonal GDD (base 10 degC, Apr-Sep)")
+    axes[0].legend(fontsize=8.5, loc="upper left", frameon=True)
+    fig.suptitle(
+        "Seasonal GDD trajectory of each field, 2021-2025", fontsize=13, fontweight="bold"
+    )
+    fig.text(
+        0.5,
+        0.008,
+        "Thin line = one field at its centroid; bold line = grower mean",
+        ha="center",
+        fontsize=8,
+        color="#6b6b6b",
+    )
+    fig.tight_layout(rect=(0, 0.03, 1, 0.93))
+    fig.savefig(out / "fig07_weather_field_trajectories.png")
     plt.close(fig)
 
 
@@ -1007,12 +1099,16 @@ def cdl_analysis(growers: list[GrowerData], crops: pd.DataFrame, seasons: pd.Dat
 # --------------------------------------------------------------------------
 
 
-def jpeg_data_uri(path: Path, quality: int = 82) -> str:
+def jpeg_data_uri(path: Path, quality: int = 82, max_width: int = 1200) -> str:
     from PIL import Image
 
     with Image.open(path) as image:
+        rgb = image.convert("RGB")
+        if rgb.width > max_width:
+            height = round(rgb.height * max_width / rgb.width)
+            rgb = rgb.resize((max_width, height), Image.LANCZOS)
         buffer = io.BytesIO()
-        image.convert("RGB").save(buffer, format="JPEG", quality=quality, optimize=True)
+        rgb.save(buffer, format="JPEG", quality=quality, optimize=True)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return f"data:image/jpeg;base64,{encoded}"
 
@@ -1056,6 +1152,19 @@ def write_report(
 
     gdd_by_grower = seasons.groupby("grower")["gdd_total"].agg(["min", "max", "mean"]).round(0)
     precip_by_grower = seasons.groupby("grower")["precip_mm"].mean().round(0)
+    trajectory = field_trajectory_stats(seasons)
+    trajectory_order = [label for label in ("IL", "IA", "NE") if label in trajectory]
+    trajectory_text = (
+        "Median within-field GDD range across the complete seasons: "
+        + ", ".join(
+            f"{label} {trajectory[label]['median_range']:.0f}" for label in trajectory_order
+        )
+        + " GDD. Median Spearman rho between a grower's field trajectories: "
+        + ", ".join(
+            f"{label} {trajectory[label]['median_rho']:.2f}" for label in trajectory_order
+        )
+        + "."
+    )
     corn_by_grower = crops.groupby("grower")["corn_share"].mean().mul(100).round(1)
     soy_by_grower = crops.groupby("grower")["soybeans_share"].mean().mul(100).round(1)
     driest = precip_by_grower.idxmin()
@@ -1143,6 +1252,15 @@ def write_report(
             "soybean, while a few fields stay in corn for consecutive years or hold pasture. "
             "This is the within-field level of the analysis.",
         ),
+        (
+            "fig07_weather_field_trajectories.png",
+            "7. Within-field weather trajectories",
+            "Each thin line is one field's seasonal GDD at its own centroid and the bold line "
+            "is the grower mean, so the same field can be followed across all five seasons. "
+            f"{trajectory_text} The three sites differ in level, but within a grower the fields "
+            "rise and fall together, so one field's trajectory is representative of that farm's "
+            "season-to-season swing.",
+        ),
     ]
 
     figure_html = "\n".join(
@@ -1224,7 +1342,7 @@ def write_report(
     The red outline marks the farm's home county.</p>
   </section>
 
-  <h2>Field boundaries</h2>
+  <h2>Statistical figures</h2>
   {figure_html}
 
   <h2>Comparisons and correlations</h2>
@@ -1242,9 +1360,10 @@ def write_report(
 
   <h2>Levels of comparison</h2>
   <div class="card">
-    <p><strong>Within a field:</strong> crop sequence by year (figure 6) and year-to-year weather at the
-    same centroid (figures 3-4). <strong>Across fields within a grower:</strong> area and shape spread
-    (figures 1-2), composition spread (figure 5). <strong>Across growers:</strong> IL vs IA vs NE tests
+    <p><strong>Within a field:</strong> each field's seasonal GDD trajectory across 2021-2025
+    (figure 7) and crop sequence by year (figure 6). <strong>Across fields within a grower:</strong>
+    per-year GDD and precipitation distributions (figures 3-4), area and shape spread (figures 1-2),
+    composition spread (figure 5). <strong>Across growers:</strong> IL vs IA vs NE tests
     above and the three-panel map.</p>
   </div>
 
@@ -1306,6 +1425,7 @@ def main() -> None:
     fig_boundary_area(growers, out)
     fig_boundary_shape(growers, out)
     fig_weather_gdd(growers, seasons, out)
+    fig_weather_field_trajectories(growers, seasons, out)
     fig_weather_precip(growers, out)
     fig_crop_composition(crops, out)
     fig_crop_heatmap(growers, crops, out)

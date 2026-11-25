@@ -1,7 +1,7 @@
 ---
 name: eda-multigrower
-description: Field-level EDA across multiple growers and states using field boundaries, NASA POWER weather, and USDA CDL cropland. Produces six statistical figures, three comparison/correlation analyses, one static geospatial map, and a single-page HTML report.
-version: 1.0.0
+description: Field-level EDA across multiple growers and states using field boundaries, NASA POWER weather, and USDA CDL cropland. Produces seven statistical figures, three comparison/correlation analyses, one static geospatial map, and a single-page HTML report.
+version: 1.1.0
 author: Boreal Bytes
 tags: [eda, boundaries, weather, cdl, multigrower, matplotlib, geopandas]
 ---
@@ -79,13 +79,14 @@ script prints a JSON summary with field counts, report path, and output sizes.
 | `fig01_boundary_area_distribution.png` | Boundaries | Across fields / growers | Field size distribution, medians, outliers |
 | `fig02_boundary_shape_vs_area.png` | Boundaries | Across fields | Shape index vs area, compactness trend |
 | `fig03_weather_seasonal_gdd.png` | Weather | Across fields / growers | Seasonal GDD by grower and year |
-| `fig04_weather_cumulative_precip.png` | Weather | Within field / across growers | Cumulative growing-season precipitation |
+| `fig04_weather_cumulative_precip.png` | Weather | Across fields / growers | Cumulative growing-season precipitation |
 | `fig05_cdl_crop_composition.png` | CDL | Across growers | Corn / soybean / other share by grower-year |
 | `fig06_cdl_rotation_heatmap.png` | CDL | Within field | Dominant crop per field and year |
+| `fig07_weather_field_trajectories.png` | Weather | Within field | Seasonal GDD trajectory of each field, 2021-2025 |
 | `map01_grower_fields_context.png` | Spatial | All levels | Three-state footprint with county context |
 | `analysis01_boundary_comparison.csv` | Boundaries | Across growers | Kruskal-Wallis + Holm-corrected Mann-Whitney |
 | `analysis01_boundary_summary.csv` | Boundaries | Across growers | Per-grower median/mean/std/min/max |
-| `analysis02_weather_comparison.csv` | Weather | Within field / across growers | GDD vs precipitation correlations, cross-grower tests |
+| `analysis02_weather_comparison.csv` | Weather | Field-year / across growers | GDD vs precipitation correlations, cross-grower tests |
 | `analysis03_cdl_comparison.csv` | CDL | Within field / across growers | Crop-mix chi-square, corn share vs GDD |
 | `dataset_field_summary.csv` | Dataset | Field | Area, perimeter, compactness, shape index |
 | `eda_multigrower_report.html` | Report | All levels | Single-page report with inline figures and tables |
@@ -100,14 +101,16 @@ Column definitions for every table are in
   Mann-Whitney and Holm correction; rank-biserial gives the effect size.
 - **Weather.** Corn GDD (base 10 °C, 30 °C cap) and seasonal precipitation for
   April 1 – September 30, per field-year. Spearman correlation between GDD and
-  precipitation per grower, plus cross-grower Kruskal-Wallis tests.
+  precipitation per grower, plus cross-grower Kruskal-Wallis tests. Per-field
+  five-season GDD trajectories (fig07) show within-field year-to-year movement.
 - **CDL.** Per-field-year crop composition collapsed to corn, soybean, and
   other, normalised to 100%. A chi-square test on dominant-class counts compares
   crop mixes; Cramér's V reports effect size. Corn share vs seasonal GDD uses
   the 2021–2023 overlap between CDL and weather coverage.
-- **Levels.** Within field: crop sequence and year-to-year weather. Across
-  fields within a grower: area, shape, and composition spread. Across growers:
-  the tests and the three-panel map.
+- **Levels.** Within field: each field's five-season GDD trajectory and its crop
+  sequence. Across fields within a grower: per-year weather distributions, area,
+  shape, and composition spread. Across growers: the tests and the three-panel
+  map.
 
 ## Reading the Results
 

@@ -285,9 +285,10 @@ The umbrella entrypoint is [`SKILL.md`](SKILL.md). From there, the skill routes 
 
 [`eda/eda-multigrower/`](eda/eda-multigrower/GUIDE.md) adds a field-level,
 multi-grower EDA workflow. It reads field boundaries, NASA POWER weather, and
-USDA CDL from the runtime, then writes six statistical figures (two per
-category), three comparison/correlation tables, one static three-state
-geospatial map, and a self-contained single-page HTML report.
+USDA CDL from the runtime, then writes seven statistical figures (two per
+category plus per-field weather trajectories), three comparison/correlation
+tables, one static three-state geospatial map, and a self-contained single-page
+HTML report.
 
 Committed figures, analysis tables, and the report live in
 [`eda/eda-multigrower/examples/output/`](eda/eda-multigrower/examples/output/).

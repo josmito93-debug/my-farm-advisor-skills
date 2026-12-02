@@ -297,6 +297,71 @@ Regenerate them with
 the reference dataset and county-selection provenance are under
 [`eda/eda-multigrower/references/`](eda/eda-multigrower/references/).
 
+### Assignment 3 workflow: `field-season-storylines`
+
+[`eda/field-season-storylines/`](eda/field-season-storylines/GUIDE.md) is a
+reusable single-field, single-season storyline workflow. One run produces a
+four-panel aligned dashboard (Sentinel NDVI, daily precipitation, Tmax/Tmin,
+cumulative GDD) with deterministic event annotations, plus a cross-year contact
+sheet and machine-readable event and summary tables.
+
+**Prototype field.** `il-grower` / `il-grower-illinois` / `osm-1499317763`
+(259.4 acres, Iroquois County, Illinois). Years covered: 2021–2025, with 2023
+(Corn) as the prototype season. CDL crop-year labels: 2021 Corn, 2022 Soybeans,
+2023 Corn, and 2024–2025 Unclassified (no CDL after 2023).
+
+**Approved inputs (read-only, from `data-pipeline`).**
+
+- `satellite/sentinel/<year>/sentinel_<YYYYMMDD>/sentinel_<YYYYMMDD>_ndvi.tif`
+- `weather/daily_weather.csv`
+- `derived/tables/<farm>_<year>_cdl.csv`
+
+**Weather metrics and event rules.** Daily precipitation; Tmax/Tmin with heat
+stress (≥ 32 °C), extreme heat (≥ 35 °C), frost (≤ 0 °C), and cool snaps (≥ 3
+nights ≤ 5 °C); cumulative GDD base 10 °C with Tmax capped at 30 °C; rapid NDVI
+green-up (Δ ≥ +0.15 within 45 days) and NDVI dips (Δ ≤ −0.10 before DOY 280,
+ending NDVI ≥ 0.30); heavy rain ≥ 25 mm/day, wet spells (≥ 3 days ≥ 1 mm), and
+dry spells (≥ 14 days < 1 mm, growing season only). Every threshold is a CLI
+flag and is documented in
+[`references/event-rules.md`](eda/field-season-storylines/references/event-rules.md).
+
+**Committed outputs** under [`eda/field-season-storylines/examples/output/`](eda/field-season-storylines/examples/output/):
+
+| Output | File |
+| --- | --- |
+| 2023 prototype dashboard | [`field_season_il-grower_osm-1499317763_2023.png`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2023.png) |
+| Other season dashboards | [`2021`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2021.png) · [`2022`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2022.png) · [`2024`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2024.png) · [`2025`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2025.png) |
+| Cross-year contact sheet | [`field_season_contact_sheet_il-grower_osm-1499317763_2021-2025.png`](eda/field-season-storylines/examples/output/field_season_contact_sheet_il-grower_osm-1499317763_2021-2025.png) |
+| Event table | [`field_season_il-grower_osm-1499317763_events.csv`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_events.csv) |
+| Season summary | [`summary.csv`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_summary.csv) · [`summary.json`](eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_summary.json) |
+
+**Rerun.**
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+SCRIPT="my-farm-advisor/eda/field-season-storylines/src/generate_field_season_storylines.py"
+
+# Prototype season
+"${PY}" "${SCRIPT}" --grower-slug il-grower --farm-slug il-grower-illinois \
+  --field-slug osm-1499317763 --years 2023 --overwrite
+
+# All available years + contact sheet
+"${PY}" "${SCRIPT}" --grower-slug il-grower --farm-slug il-grower-illinois \
+  --field-slug osm-1499317763 --all-years --contact-sheet --overwrite
+```
+
+**Known limitations.**
+
+- CDL covers 2019–2023. 2024–2025 have NDVI and weather but no crop table, so
+  they are labeled "Unclassified / CDL not available" rather than inferred.
+- Cloud-masked scenes are irregular. A scene with less than 35% of the
+  best-covered scene's valid pixels (for example 2021-08-08 at about 5%) is
+  drawn as an open marker and excluded from trend, peak, and NDVI event
+  detection.
+- Weather is gridded NASA POWER reanalysis, not an on-farm sensor.
+- Event rules are heuristic screening aids, not calibrated agronomic diagnoses.
+
 ## Typical Workflow
 
 ```mermaid

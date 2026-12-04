@@ -265,7 +265,7 @@ describes rotation structure.
 | Headless Streamlit `/_stcore/health` | HTTP 200 |
 | Builder output inspection | 10 fields per grower, clean joins, expected coverage |
 | Static preview inspection | Rendered and visually checked |
-| `./scripts/validate.sh` | Run before commit; see repository status |
+| `./scripts/validate.sh` | Passed: 44 pass, 0 warnings, 0 failures |
 
 ### 5.3 Representative prompts used
 

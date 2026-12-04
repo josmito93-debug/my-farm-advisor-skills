@@ -244,6 +244,7 @@ def map_tab(bundle: gd.GrowerBundle, metric_key: str, metric_label: str, colorsc
     st.plotly_chart(figure, width="stretch")
     st.caption(
         "Boundaries are real OpenStreetMap field polygons joined to runtime metrics. "
+        "Fields without a value for the selected metric are omitted. "
         "Pan and zoom; hover for field identity and context."
     )
 

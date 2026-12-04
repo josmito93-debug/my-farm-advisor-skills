@@ -596,6 +596,107 @@ SCRIPT="my-farm-advisor/eda/field-season-storylines/src/generate_field_season_st
 - Weather is gridded NASA POWER reanalysis, not an on-farm sensor.
 - Event rules are heuristic screening aids, not calibrated agronomic diagnoses.
 
+## Final Project: Row Crop Intelligence Data Dashboard
+
+[`my-farm-advisor/eda/grower-intelligence-dashboard/`](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
+is a reusable grower-level workflow and Streamlit + Plotly dashboard. It reads
+every field of a selected grower from the runtime pipeline, computes
+coverage-aware metrics, and serves six tabs: Overview, Field Map, Crop System,
+Weather & Climate, Soil & Canopy, and Interpretation.
+
+![Row Crop Intelligence Dashboard preview](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/dashboard_preview_il-grower.png)
+
+**What it includes.**
+
+- Eight KPI cards covering acres, crop mix, GDD, precipitation, heat stress,
+  CSSI, continuous corn, and soil/NDVI coverage.
+- Exploratory views for crop composition, rotation, field size, soil, and
+  canopy.
+- A Plotly choropleth over **real field boundaries**, colored by area, corn
+  share, CSSI, climate, soil, or NDVI.
+- Climate views for GDD accumulation, seasonal precipitation, heat-stress days,
+  heavy rain, and dry spells.
+- A transparent **Cropping System Sustainability Index (CSSI)** for every
+  row-crop field, plus coverage-aware Soil Health and NDVI canopy diagnostics.
+- Deterministic written findings and actions, downloadable as Markdown.
+
+**Growers and coverage.**
+
+| Grower | Farm | State / county | Fields | Acres | Soil | NDVI |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `il-grower` | Prairie Ridge Farm | IL / Iroquois | 10 | 1,488.0 | 3/10 | 3/10 |
+| `ia-grower` | Hawkeye Valley Farm | IA / Kossuth | 10 | 1,474.8 | 3/10 | 3/10 |
+| `ne-grower` | Platte Valley Farm | NE / York | 10 | 1,060.0 | 0/10 | 0/10 |
+
+**Runtime dataset locations (read-only).**
+
+```text
+${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/farms/<farm>/
+├── boundary/field_boundaries.geojson
+├── derived/tables/<farm>_weather_2021_2025.csv
+├── derived/tables/<farm>_cdl_2019_2023_full_composition.csv
+├── derived/tables/<farm>_crop_rotation.csv
+├── derived/tables/<farm>_ssurgo_summary.csv          # partial coverage
+└── fields/<field>/satellite/sentinel/<year>/sentinel_<YYYYMMDD>/sentinel_<YYYYMMDD>_ndvi.tif
+```
+
+Shared geoadmin context lives under
+`${DATA_PIPELINE_DATA_ROOT}/data-pipeline/shared/geoadmin/`. The app does not
+require it.
+
+**Dependencies.** The runtime virtual environment already provides pandas,
+numpy, geopandas, rasterio, rasterstats, scipy, and pyarrow. Add the dashboard
+extras:
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r \
+  my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt
+```
+
+**Run the dashboard.**
+
+```bash
+"${PY}" -m streamlit run \
+  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py
+```
+
+**Build the portable data package and preview.**
+
+```bash
+WORKFLOW="my-farm-advisor/eda/grower-intelligence-dashboard"
+
+"${PY}" "${WORKFLOW}/src/build_dataset.py" \
+  --grower-slug il-grower --grower-slug ia-grower --grower-slug ne-grower \
+  --output-dir "${WORKFLOW}/examples/output"
+
+"${PY}" "${WORKFLOW}/src/make_preview.py" \
+  --grower-slug il-grower \
+  --output "${WORKFLOW}/examples/output/dashboard_preview_il-grower.png"
+```
+
+**Review artifacts and documentation.**
+
+- [Final project report](FINAL_PROJECT_REPORT.md) — project overview, dataset
+  description, dashboard explanation, analytical interpretation, AI usage,
+  reproducibility, and data dictionary.
+- [Workflow README](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
+  — runbook, data locations, dependencies, outputs, and limitations.
+- [All-grower KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_all_growers.csv)
+  — one-row-per-grower comparison.
+- Generated data packages under `examples/output/<grower>/` are gitignored;
+  runtime data and large geospatial payloads are never committed.
+
+**Validation.**
+
+```bash
+DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime \
+  "${PY}" -m unittest discover \
+  -s my-farm-advisor/eda/grower-intelligence-dashboard/tests -v
+./scripts/validate.sh
+```
+
 ## Repository layout
 
 ```text

@@ -361,6 +361,43 @@ SCRIPT="my-farm-advisor/eda/field-season-storylines/src/generate_field_season_st
 - Weather is gridded NASA POWER reanalysis, not an on-farm sensor.
 - Event rules are heuristic screening aids, not calibrated agronomic diagnoses.
 
+### Final project workflow: `grower-intelligence-dashboard`
+
+[`eda/grower-intelligence-dashboard/`](eda/grower-intelligence-dashboard/README.md)
+is the Final Project "Row Crop Intelligence Data Dashboard". It is a reusable
+grower-level workflow and Streamlit + Plotly app that reads every field of a
+selected grower, computes coverage-aware metrics, and serves six tabs:
+Overview, Field Map, Crop System, Weather & Climate, Soil & Canopy, and
+Interpretation.
+
+It adds:
+
+- Eight KPI cards and a field portfolio table.
+- Crop composition, rotation heatmap, CSSI ranking, and field-size charts.
+- A choropleth over real `field_boundaries.geojson` polygons.
+- GDD accumulation, seasonal precipitation, heat stress, heavy rain, and dry
+  spell views.
+- A **Cropping System Sustainability Index (CSSI)** for every row-crop field,
+  plus coverage-aware Soil Health and NDVI canopy diagnostics.
+- Deterministic findings/actions and a downloadable `interpretation.md`.
+
+Run it with:
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r \
+  my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt
+"${PY}" -m streamlit run \
+  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py
+```
+
+The workflow README documents runtime dataset locations, the data builder,
+dependencies, tests, and coverage limitations. The root
+[`FINAL_PROJECT_REPORT.md`](../FINAL_PROJECT_REPORT.md) covers the project
+overview, dataset description, dashboard explanation, analytical
+interpretation, AI usage documentation, and reproducibility.
+
 ## Typical Workflow
 
 ```mermaid

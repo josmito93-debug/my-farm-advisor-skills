@@ -1,0 +1,14 @@
+# Dashboard extras for the grower-intelligence-dashboard workflow.
+#
+# Install into the runtime data-pipeline virtual environment, which already
+# provides pandas, numpy, geopandas, rasterio, rasterstats, scipy, and pyarrow:
+#
+#   export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
+#   "${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python" -m pip install \
+#       -r my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt
+#
+# Streamlit 1.68 accepts pandas<4 and numpy<3; the runtime currently ships
+# pandas 3.1.x and numpy 2.5.x, so the extras install without downgrading the
+# core data stack.
+streamlit>=1.68,<2
+plotly>=7.2,<8

@@ -41,10 +41,12 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 
 # Run the app
 "${PY}" -m streamlit run \
-  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py
+  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
 ```
 
-Then open `http://localhost:8501` and choose a grower in the sidebar.
+Then open `http://localhost:8501` locally, or forward port `8501` from your
+Coder workspace / VS Code **Ports** panel, and choose a grower in the sidebar.
 
 ## Runtime dataset locations
 
@@ -107,7 +109,8 @@ See [`requirements.txt`](requirements.txt).
 Per grower, the builder writes `field_metrics.csv`, `weather_seasonal.csv`,
 `crop_history.csv`, `ndvi_scenes.csv`, `ndvi_year_metrics.csv`,
 `fields.geojson`, `kpi_summary.json`, and `interpretation.md`. At the output
-root it writes [`kpi_summary_all_growers.csv`](examples/output/kpi_summary_all_growers.csv).
+root it writes [`kpi_summary_il-grower.csv`](examples/output/kpi_summary_il-grower.csv)
+and [`kpi_summary_all_growers.csv`](examples/output/kpi_summary_all_growers.csv).
 
 The builder is optional: the Streamlit app can load the runtime directly.
 

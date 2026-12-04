@@ -1,0 +1,2 @@
+grower_slug,display_name,state,county,fields,total_acres,latest_cdl_year,corn_share_pct,soy_share_pct,mean_gdd,mean_precip_mm,mean_heat_days,continuous_corn_fields,mean_cssi,soil_fields,ndvi_fields
+il-grower,Prairie Ridge Farm,IL,Iroquois,10,1488.0,2023,65.5,34.5,1859.4,536.0,19.1,0,73.8,3,3

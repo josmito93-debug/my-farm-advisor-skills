@@ -659,8 +659,14 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 
 ```bash
 "${PY}" -m streamlit run \
-  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py
+  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
 ```
+
+In a local terminal, open `http://localhost:8501`. In a remote Coder workspace,
+forward port `8501` from the Coder dashboard or VS Code/Cursor **Ports** panel,
+or open `https://8501--<agent>--<workspace>--<owner>.<coder-domain>` (or run
+`ssh -L 8501:localhost:8501 <workspace-host>`).
 
 **Build the portable data package and preview.**
 
@@ -683,6 +689,8 @@ WORKFLOW="my-farm-advisor/eda/grower-intelligence-dashboard"
   reproducibility, and data dictionary.
 - [Workflow README](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
   — runbook, data locations, dependencies, outputs, and limitations.
+- [Illinois KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_il-grower.csv)
+  — one-row KPI summary for `il-grower`.
 - [All-grower KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_all_growers.csv)
   — one-row-per-grower comparison.
 - Generated data packages under `examples/output/<grower>/` are gitignored;

@@ -9,6 +9,7 @@ artifacts are.
 | File | Purpose |
 | --- | --- |
 | [`output/dashboard_preview_il-grower.png`](output/dashboard_preview_il-grower.png) | Static four-panel preview of the dashboard for the README |
+| [`output/kpi_summary_il-grower.csv`](output/kpi_summary_il-grower.csv) | One-row KPI summary for `il-grower` |
 | [`output/kpi_summary_all_growers.csv`](output/kpi_summary_all_growers.csv) | One-row-per-grower KPI comparison across IL, IA, and NE |
 
 Both are regenerated from runtime data. They are small, reviewable, and contain

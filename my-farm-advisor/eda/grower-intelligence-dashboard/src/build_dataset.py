@@ -166,6 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     comparison = rp.grower_comparison(bundles)
     comparison.to_csv(output_dir / "kpi_summary_all_growers.csv", index=False)
     print(f"[build] wrote {output_dir / 'kpi_summary_all_growers.csv'}", flush=True)
+    for _, row in comparison.iterrows():
+        slug = row["grower_slug"]
+        single_path = output_dir / f"kpi_summary_{slug}.csv"
+        pd.DataFrame([row]).to_csv(single_path, index=False)
+        print(f"[build] wrote {single_path}", flush=True)
     print(comparison.to_string(index=False), flush=True)
     return 0
 

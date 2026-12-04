@@ -333,8 +333,9 @@ WORKFLOW="my-farm-advisor/eda/grower-intelligence-dashboard"
   --grower-slug il-grower \
   --output "${WORKFLOW}/examples/output/dashboard_preview_il-grower.png"
 
-# 5. Run the dashboard
-"${PY}" -m streamlit run "${WORKFLOW}/src/app.py"
+# 5. Run the dashboard (bind 0.0.0.0 when running inside a remote Coder workspace)
+"${PY}" -m streamlit run "${WORKFLOW}/src/app.py" \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
 
 # 6. Validate the repository
 ./scripts/validate.sh
@@ -397,6 +398,7 @@ Soil_score = 25 * OM_subscore
 ### 7.3 Committed review artifacts
 
 - [Dashboard preview](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/dashboard_preview_il-grower.png)
+- [Illinois KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_il-grower.csv)
 - [All-grower KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_all_growers.csv)
 - [Workflow README](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
 - [Workflow guide](my-farm-advisor/eda/grower-intelligence-dashboard/GUIDE.md)

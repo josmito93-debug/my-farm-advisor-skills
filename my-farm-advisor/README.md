@@ -427,7 +427,6 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 "${PY}" -m pip install -r my-farm-advisor/innovatech-bio/requirements.txt
 "${PY}" -m streamlit run \
   my-farm-advisor/innovatech-bio/app/innovatech_app.py \
-  --theme.base dark \
   --server.headless true --server.port 8501 --server.address 0.0.0.0
 ```
 

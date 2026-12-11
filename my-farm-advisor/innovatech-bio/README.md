@@ -53,7 +53,6 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 ```bash
 "${PY}" -m streamlit run \
   my-farm-advisor/innovatech-bio/app/innovatech_app.py \
-  --theme.base dark \
   --server.headless true --server.port 8501 --server.address 0.0.0.0
 ```
 
@@ -62,25 +61,25 @@ dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Bio-Input ROI**,
 **Pasture & Livestock**, **Orchard Alerts**, **Drone & VRT**, **Suite Report**.
 
 The header toggle switches between **Sample Fixtures** and **Runtime Data**
-(a folder with the same filenames); coverage and sensor-quality pills sit next
-to it on every screen.
+(a folder with the same filenames); a compact coverage/quality caption sits
+under the title on every screen.
 
-### Design system (5-second hierarchy)
+### Native Streamlit layout (5-second hierarchy)
 
-[`app/theme.py`](app/theme.py) owns the dark-slate palette, CSS, KPI cards,
-coverage pills, decision banners, and the unified Plotly layout helper. Every
-tab follows the same order:
+The dashboard deliberately uses only native Streamlit components — `st.metric`,
+`st.info` / `st.warning` / `st.error`, `st.plotly_chart`, `st.dataframe`,
+`st.segmented_control`, and `st.expander` — with no custom CSS, HTML cards, or
+theme overrides. Every tab follows the same order:
 
-1. Brand header + data-source toggle + coverage/quality pills.
-2. Four hero KPI cards with plain-language labels, units, and delta pills.
-3. **Today's field decision** banner with a bilingual operator recommendation.
-4. 65% map / 35% ranked bar canvas with pill-style layer switchers.
-5. Technical audit tables, rejected scenes, CRS metadata, and formulas inside
+1. Title, data-source toggle, and one-line coverage/quality caption.
+2. Four KPI metrics with plain-language labels, units, and deltas.
+3. **Today's field decision** callout with a bilingual help tooltip.
+4. 65% map / 35% ranked bar canvas with native layer switchers.
+5. Technical audit tables, rejected scenes, CRS metadata, and downloads inside
    `st.expander(...)` at the bottom.
 
-Semantic colors: emerald `#10B981` (optimal / bio gain), cyan `#06B6D4`
-(moisture / TWI), amber `#F59E0B` (watch / mild stress), coral `#EF4444`
-(critical / severe stress).
+Charts use standard Plotly color scales (`RdYlGn`, `YlGn`, `Blues`, `YlOrBr`)
+and native OpenStreetMap tiles, so text and legends never clip or overlap.
 
 ## Run each pillar
 
@@ -104,8 +103,7 @@ innovatech-bio/
 ├── pasture-livestock-monitor/  # Pillar 2
 ├── tree-orchard-alerts/     # Pillar 3
 ├── drone-analytics-pipeline/  # Pillar 4
-├── app/innovatech_app.py    # Unified Streamlit + Plotly dashboard
-├── app/theme.py             # Dark-slate design system, KPI cards, Plotly layout
+├── app/innovatech_app.py    # Native Streamlit + Plotly dashboard
 ├── references/              # Data contracts, formulas, CRS policy
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples

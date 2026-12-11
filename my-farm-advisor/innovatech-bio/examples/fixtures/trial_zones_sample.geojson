@@ -1,0 +1,164 @@
+{
+  "type": "FeatureCollection",
+  "name": "trial_zones_sample",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "Z-TREATED-01",
+        "field_id": "osm-1499317764",
+        "treatment": "treated",
+        "replicate": 1,
+        "crop": "corn",
+        "system": "row_crop"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -87.845,
+              40.762
+            ],
+            [
+              -87.8412,
+              40.762
+            ],
+            [
+              -87.8412,
+              40.7652
+            ],
+            [
+              -87.845,
+              40.7652
+            ],
+            [
+              -87.845,
+              40.762
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "Z-CONTROL-01",
+        "field_id": "osm-1499317764",
+        "treatment": "control",
+        "replicate": 1,
+        "crop": "corn",
+        "system": "row_crop"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -87.8408,
+              40.762
+            ],
+            [
+              -87.837,
+              40.762
+            ],
+            [
+              -87.837,
+              40.7652
+            ],
+            [
+              -87.8408,
+              40.7652
+            ],
+            [
+              -87.8408,
+              40.762
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "Z-TREATED-02",
+        "field_id": "osm-1525396389",
+        "treatment": "treated",
+        "replicate": 2,
+        "crop": "potato",
+        "system": "andean_horticultural"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -87.845,
+              40.7658
+            ],
+            [
+              -87.8412,
+              40.7658
+            ],
+            [
+              -87.8412,
+              40.769
+            ],
+            [
+              -87.845,
+              40.769
+            ],
+            [
+              -87.845,
+              40.7658
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "zone_id": "Z-CONTROL-02",
+        "field_id": "osm-1525396389",
+        "treatment": "control",
+        "replicate": 2,
+        "crop": "potato",
+        "system": "andean_horticultural"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -87.8408,
+              40.7658
+            ],
+            [
+              -87.837,
+              40.7658
+            ],
+            [
+              -87.837,
+              40.769
+            ],
+            [
+              -87.8408,
+              40.769
+            ],
+            [
+              -87.8408,
+              40.7658
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

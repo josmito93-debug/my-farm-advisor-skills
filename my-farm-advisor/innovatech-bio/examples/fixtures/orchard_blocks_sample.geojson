@@ -1,0 +1,234 @@
+{
+  "type": "FeatureCollection",
+  "name": "orchard_blocks_sample",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-BLK-01",
+        "unit_type": "block",
+        "crop_variety": "Hass Avocado",
+        "planting_year": 2019,
+        "treatment": "innovatech_bio_consortium"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.62,
+              4.815
+            ],
+            [
+              -75.6178,
+              4.815
+            ],
+            [
+              -75.6178,
+              4.817
+            ],
+            [
+              -75.62,
+              4.817
+            ],
+            [
+              -75.62,
+              4.815
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-BLK-02",
+        "unit_type": "block",
+        "crop_variety": "Hass Avocado",
+        "planting_year": 2019,
+        "treatment": "untreated_control"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.6175,
+              4.815
+            ],
+            [
+              -75.6153,
+              4.815
+            ],
+            [
+              -75.6153,
+              4.817
+            ],
+            [
+              -75.6175,
+              4.817
+            ],
+            [
+              -75.6175,
+              4.815
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-CRN-101",
+        "unit_type": "tree_crown",
+        "crop_variety": "Hass Avocado",
+        "planting_year": 2019,
+        "treatment": "innovatech_bio_consortium"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.6196,
+              4.8174
+            ],
+            [
+              -75.6191,
+              4.8174
+            ],
+            [
+              -75.6191,
+              4.8179
+            ],
+            [
+              -75.6196,
+              4.8179
+            ],
+            [
+              -75.6196,
+              4.8174
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-CRN-102",
+        "unit_type": "tree_crown",
+        "crop_variety": "Hass Avocado",
+        "planting_year": 2019,
+        "treatment": "untreated_control"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.6188,
+              4.8174
+            ],
+            [
+              -75.6183,
+              4.8174
+            ],
+            [
+              -75.6183,
+              4.8179
+            ],
+            [
+              -75.6188,
+              4.8179
+            ],
+            [
+              -75.6188,
+              4.8174
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-CRN-103",
+        "unit_type": "tree_crown",
+        "crop_variety": "Citrus Valencia",
+        "planting_year": 2020,
+        "treatment": "untreated_control"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.618,
+              4.8174
+            ],
+            [
+              -75.6175,
+              4.8174
+            ],
+            [
+              -75.6175,
+              4.8179
+            ],
+            [
+              -75.618,
+              4.8179
+            ],
+            [
+              -75.618,
+              4.8174
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "unit_id": "ORCH-CRN-104",
+        "unit_type": "tree_crown",
+        "crop_variety": "Coffee Castillo",
+        "planting_year": 2021,
+        "treatment": "innovatech_bio_consortium"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.6172,
+              4.8174
+            ],
+            [
+              -75.6167,
+              4.8174
+            ],
+            [
+              -75.6167,
+              4.8179
+            ],
+            [
+              -75.6172,
+              4.8179
+            ],
+            [
+              -75.6172,
+              4.8174
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

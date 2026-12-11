@@ -1,0 +1,6 @@
+# Ignore heavy generated GeoPackages, Shapefiles, rasters, and ISO-XML payloads
+*
+!.gitignore
+!*.csv
+!*.png
+!*.md

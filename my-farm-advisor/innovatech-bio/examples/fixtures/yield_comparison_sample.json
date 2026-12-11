@@ -1,0 +1,260 @@
+{
+  "schema_version": "1.0.0",
+  "trial_id": "ITB-2025-MULTI-001",
+  "created_utc": "2026-12-11T00:00:00Z",
+  "utc_code": "ITB-BIO-EVAL",
+  "grower_slug": "il-grower",
+  "farm_slug": "prairie-ridge-farm",
+  "field_id": "osm-1499317764",
+  "crop": "corn",
+  "system": "row_crop",
+  "season_year": 2025,
+  "stay_green_threshold": 0.45,
+  "max_cloud_frac": 0.05,
+  "cloud_rows_dropped": 1,
+  "protocol": {
+    "product_name": "InnovaTech Bio RhizoMax + NitroFix Consortium",
+    "application_type": "seed_inoculant_plus_foliar_biostimulant",
+    "bio_input_cost_usd_ha": 45.0,
+    "baseline_npk_kg_ha": {
+      "N": 180.0,
+      "P2O5": 70.0,
+      "K2O": 90.0
+    },
+    "treated_npk_kg_ha": {
+      "N": 135.0,
+      "P2O5": 52.5,
+      "K2O": 75.0
+    },
+    "fertilizer_unit_cost_usd_kg": {
+      "N": 1.2,
+      "P2O5": 1.35,
+      "K2O": 0.85
+    },
+    "crop_price_usd_ton": 210.0
+  },
+  "stress_context": {
+    "heat_stress_days_gte_32c": 24,
+    "max_dry_spell_days": 16,
+    "seasonal_precip_mm": 468.0
+  },
+  "zones": [
+    {
+      "zone_id": "Z-TREATED-01",
+      "field_id": "osm-1499317764",
+      "treatment": "treated",
+      "replicate": 1,
+      "crop": "corn",
+      "system": "row_crop",
+      "area_ha": 12.4,
+      "yield_ton_ha": 12.9,
+      "yield_cv_pct": 5.8,
+      "seasonal_indices": [
+        {
+          "date": "2025-05-15",
+          "doy": 135,
+          "ndvi": 0.43,
+          "ndre": 0.29,
+          "evi": 0.36,
+          "cloud_free_pct": 98.5
+        },
+        {
+          "date": "2025-06-18",
+          "doy": 169,
+          "ndvi": 0.74,
+          "ndre": 0.53,
+          "evi": 0.63,
+          "cloud_free_pct": 97.2
+        },
+        {
+          "date": "2025-07-02",
+          "doy": 183,
+          "ndvi": 0.61,
+          "ndre": 0.44,
+          "evi": 0.51,
+          "cloud_free_pct": 88.0
+        },
+        {
+          "date": "2025-07-22",
+          "doy": 203,
+          "ndvi": 0.87,
+          "ndre": 0.66,
+          "evi": 0.76,
+          "cloud_free_pct": 99.1
+        },
+        {
+          "date": "2025-08-25",
+          "doy": 237,
+          "ndvi": 0.78,
+          "ndre": 0.58,
+          "evi": 0.67,
+          "cloud_free_pct": 96.4
+        }
+      ]
+    },
+    {
+      "zone_id": "Z-CONTROL-01",
+      "field_id": "osm-1499317764",
+      "treatment": "control",
+      "replicate": 1,
+      "crop": "corn",
+      "system": "row_crop",
+      "area_ha": 12.1,
+      "yield_ton_ha": 11.65,
+      "yield_cv_pct": 11.2,
+      "seasonal_indices": [
+        {
+          "date": "2025-05-15",
+          "doy": 135,
+          "ndvi": 0.4,
+          "ndre": 0.26,
+          "evi": 0.33,
+          "cloud_free_pct": 98.5
+        },
+        {
+          "date": "2025-06-18",
+          "doy": 169,
+          "ndvi": 0.68,
+          "ndre": 0.46,
+          "evi": 0.57,
+          "cloud_free_pct": 97.2
+        },
+        {
+          "date": "2025-07-02",
+          "doy": 183,
+          "ndvi": 0.55,
+          "ndre": 0.39,
+          "evi": 0.45,
+          "cloud_free_pct": 88.0
+        },
+        {
+          "date": "2025-07-22",
+          "doy": 203,
+          "ndvi": 0.79,
+          "ndre": 0.55,
+          "evi": 0.66,
+          "cloud_free_pct": 99.1
+        },
+        {
+          "date": "2025-08-25",
+          "doy": 237,
+          "ndvi": 0.66,
+          "ndre": 0.45,
+          "evi": 0.54,
+          "cloud_free_pct": 96.4
+        }
+      ]
+    },
+    {
+      "zone_id": "Z-TREATED-02",
+      "field_id": "osm-1525396389",
+      "treatment": "treated",
+      "replicate": 2,
+      "crop": "potato",
+      "system": "andean_horticultural",
+      "area_ha": 8.5,
+      "yield_ton_ha": 34.8,
+      "yield_cv_pct": 6.4,
+      "seasonal_indices": [
+        {
+          "date": "2025-05-15",
+          "doy": 135,
+          "ndvi": 0.46,
+          "ndre": 0.32,
+          "evi": 0.39,
+          "cloud_free_pct": 97.8
+        },
+        {
+          "date": "2025-06-18",
+          "doy": 169,
+          "ndvi": 0.79,
+          "ndre": 0.59,
+          "evi": 0.69,
+          "cloud_free_pct": 98.0
+        },
+        {
+          "date": "2025-07-22",
+          "doy": 203,
+          "ndvi": 0.85,
+          "ndre": 0.65,
+          "evi": 0.75,
+          "cloud_free_pct": 99.0
+        },
+        {
+          "date": "2025-08-25",
+          "doy": 237,
+          "ndvi": 0.74,
+          "ndre": 0.54,
+          "evi": 0.63,
+          "cloud_free_pct": 95.8
+        }
+      ]
+    },
+    {
+      "zone_id": "Z-CONTROL-02",
+      "field_id": "osm-1525396389",
+      "treatment": "control",
+      "replicate": 2,
+      "crop": "potato",
+      "system": "andean_horticultural",
+      "area_ha": 8.3,
+      "yield_ton_ha": 31.2,
+      "yield_cv_pct": 12.1,
+      "seasonal_indices": [
+        {
+          "date": "2025-05-15",
+          "doy": 135,
+          "ndvi": 0.42,
+          "ndre": 0.28,
+          "evi": 0.35,
+          "cloud_free_pct": 97.8
+        },
+        {
+          "date": "2025-06-18",
+          "doy": 169,
+          "ndvi": 0.71,
+          "ndre": 0.5,
+          "evi": 0.6,
+          "cloud_free_pct": 98.0
+        },
+        {
+          "date": "2025-07-22",
+          "doy": 203,
+          "ndvi": 0.76,
+          "ndre": 0.54,
+          "evi": 0.64,
+          "cloud_free_pct": 99.0
+        },
+        {
+          "date": "2025-08-25",
+          "doy": 237,
+          "ndvi": 0.62,
+          "ndre": 0.43,
+          "evi": 0.51,
+          "cloud_free_pct": 95.8
+        }
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "field_id": "osm-1499317764",
+      "crop": "corn",
+      "post_yield_source": "harvest_anchors",
+      "n_baseline_seasons": 3,
+      "baseline_yield_kg_ha": 11200.0,
+      "baseline_rainfall_mm": 510.0,
+      "post_rainfall_mm": 468.0,
+      "post_treated_yield_kg_ha": 12900.0,
+      "post_control_yield_kg_ha": 11650.0,
+      "delta_yield_kg_ha": 1250.0,
+      "delta_yield_pct": 10.73,
+      "wue_post_kg_mm": 27.56,
+      "wue_control_kg_mm": 24.89,
+      "delta_wue_kg_mm": 2.67,
+      "nue_post_kg_kg": 95.56,
+      "nue_baseline_kg_kg": 64.72,
+      "delta_nue_kg_kg": 30.84
+    }
+  ]
+}

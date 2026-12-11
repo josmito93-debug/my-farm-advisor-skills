@@ -46,6 +46,7 @@ import micro_topography as mt  # noqa: E402
 import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
+import thermal_comfort as thm  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
 import yield_eval as ye  # noqa: E402
 from core import fixture_factory as ff  # noqa: E402
@@ -152,6 +153,19 @@ def load_orchard(data_dir: str) -> Any:
         root / "orchard_blocks_sample.geojson",
         root / "orchard_timeseries_sample.csv",
     )
+
+
+@st.cache_data(show_spinner=False)
+def load_thermal(data_dir: str) -> Any | None:
+    root = Path(data_dir)
+    forecast_path = root / "pasture_heat_forecast_sample.csv"
+    if not forecast_path.exists():
+        return None
+    pasture = pm.evaluate_pasture_paddocks(
+        root / "pasture_paddocks_sample.geojson",
+        root / "pasture_timeseries_sample.csv",
+    )
+    return thm.evaluate_thermal_comfort(pasture.paddocks_gdf, pd.read_csv(forecast_path))
 
 
 @st.cache_resource(show_spinner=False)
@@ -332,7 +346,7 @@ def view_bioinput(data_dir: Path) -> None:
     )
 
 
-def view_pasture(data_dir: Path) -> None:
+def view_pasture(data_dir: Path, thermal: Any | None = None) -> None:
     st.subheader("Pillar 2 · Livestock & Pasture Management (Potreros)")
     st.caption(
         "Rotational grazing paddocks across Brachiaria, Panicum, Cynodon, and Lolium. "
@@ -356,6 +370,144 @@ def view_pasture(data_dir: Path) -> None:
     kpi_card(cols[2], "Mean carrying capacity", fmt(summary["carrying_capacity_ugg_ha"].mean(), 1, suffix=" UGG/ha"))
     kpi_card(cols[3], "Ready for rotation", f"{int((summary['rotation_status'] == 'READY_FOR_ROTATION').sum())}")
     kpi_card(cols[4], "Overgrazed", f"{int((summary['rotation_status'] == 'OVERGRAZED').sum())}")
+
+    if thermal is not None:
+        level_colors = {
+            "COMFORT": PALETTE["green"],
+            "MILD_STRESS": PALETTE["amber"],
+            "MODERATE_STRESS": "#d97706",
+            "SEVERE_STRESS": PALETTE["red"],
+        }
+        st.markdown(
+            f"""
+<div style="border-left:6px solid {level_colors[thermal.current_level]};
+            background:#ffffff;border-radius:10px;padding:.85rem 1rem;margin:.4rem 0 .8rem 0;
+            box-shadow:0 1px 3px rgba(16,36,28,.08)">
+  <strong>Herd heat stress now: {thermal.current_level.replace('_', ' ').title()}</strong><br/>
+  <span class="note">Current THI <strong>{thermal.current_thi:.1f}</strong> ·
+  peak <strong>{thermal.peak_thi:.1f} ({thermal.peak_level.replace('_', ' ').title()})</strong> ·
+  <strong>{thermal.heat_stress_days}</strong> of {len(thermal.forecast)} forecast days at THI ≥ 72.</span>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
+
+        badge_cols = st.columns(3)
+        for column, key in zip(badge_cols, ("shade_chm", "lst", "score")):
+            with column:
+                render_badge(thermal.badges[key])
+
+        st.markdown("#### 7-day THI forecast")
+        forecast = thermal.forecast.copy()
+        fig = go.Figure()
+        fig.add_trace(
+            go.Scatter(
+                x=forecast["date"],
+                y=forecast["thi"],
+                mode="lines+markers",
+                line=dict(color=PALETTE["green"], width=3),
+                marker=dict(
+                    size=10,
+                    color=[level_colors[level] for level in forecast["thi_level"]],
+                    line=dict(color="#ffffff", width=1),
+                ),
+                hovertemplate="%{x}<br>THI %{y:.1f}<extra></extra>",
+            )
+        )
+        for threshold, label, color in (
+            (thm.THI_COMFORT, "THI 72 · mild", PALETTE["amber"]),
+            (thm.THI_MODERATE, "THI 79 · moderate", "#d97706"),
+            (thm.THI_SEVERE, "THI 89 · severe", PALETTE["red"]),
+        ):
+            fig.add_hline(y=threshold, line_dash="dash", line_color=color, annotation_text=label)
+        fig.update_layout(
+            height=320,
+            yaxis_title="THI",
+            xaxis_title="",
+            margin=dict(l=10, r=10, t=10, b=10),
+        )
+        st.plotly_chart(fig, width="stretch")
+
+        st.markdown("#### Paddock cooling map & ranking")
+        cooling = thermal.paddocks.copy()
+        cents = centroids_4326(cooling)
+        cooling["_lat"] = cents.y.to_numpy()
+        cooling["_lon"] = cents.x.to_numpy()
+        cooling["_size"] = pd.to_numeric(cooling["shade_pct"], errors="coerce").fillna(0.0) + 6.0
+
+        map_col, table_col = st.columns([1.05, 1])
+        with map_col:
+            hover_cols = {
+                "thermal_comfort_score": ":.1f",
+                "shade_pct": ":.0f",
+                "latest_ndmi": ":.2f",
+                "twi_p95": ":.1f",
+                "lst_delta_c": ":.2f",
+                "cooling_advantage_c": ":.2f",
+                "rotation_status": True,
+            }
+            fig = px.scatter_map(
+                cooling,
+                lat="_lat",
+                lon="_lon",
+                color="thermal_comfort_score",
+                color_continuous_scale="RdYlGn",
+                range_color=(0, 100),
+                size="_size",
+                size_max=26,
+                hover_name="paddock_id",
+                hover_data=hover_cols,
+                map_style="open-street-map",
+                zoom=13,
+                height=430,
+                labels={"thermal_comfort_score": "Comfort score"},
+            )
+            fig.update_layout(title="Thermal Comfort Score (0–100)")
+            st.plotly_chart(fig, width="stretch")
+        with table_col:
+            ranking = thermal.paddocks.copy()
+            ranking = ranking.sort_values("thermal_comfort_score", ascending=False)
+            ranking_view = pd.DataFrame(
+                {
+                    "Paddock": ranking["paddock_id"],
+                    "Score": ranking["thermal_comfort_score"],
+                    "Shade %": pd.to_numeric(ranking["shade_pct"], errors="coerce").round(0),
+                    "NDMI": pd.to_numeric(ranking["latest_ndmi"], errors="coerce").round(2),
+                    "TWI P95": pd.to_numeric(ranking["twi_p95"], errors="coerce").round(1),
+                    "ΔLST °C": ranking["lst_delta_c"],
+                    "Cooling °C": ranking["cooling_advantage_c"],
+                    "Status": ranking["rotation_status"],
+                }
+            )
+            st.dataframe(ranking_view, hide_index=True)
+            st.caption("Cooling advantage is a screening estimate vs. ranch-mean comfort (4 °C span).")
+
+        st.markdown("#### Heat-refuge rotation callout")
+        if thermal.heat_wave and not thermal.refuges.empty:
+            refuge_lines = " · ".join(
+                f"**{row['paddock_id']}** ({row['thermal_comfort_score']:.1f}, "
+                f"{row['cooling_advantage_c']:+.2f} °C, {row['rotation_priority'].lower()})"
+                for _, row in thermal.refuges.iterrows()
+            )
+            st.warning(
+                f"Heat wave forecast (peak THI {thermal.peak_thi:.1f}). "
+                f"Move the herd toward the coolest eligible paddocks: {refuge_lines}.",
+                icon="🌡️",
+            )
+        elif thermal.heat_wave:
+            st.warning("Heat wave forecast, but no paddock has grazeable forage. Open a rested paddock.")
+        else:
+            st.success("No heat wave (THI ≥ 72) in the 7-day forecast. Standard rotation applies.")
+
+        if not thermal.treatment_comparison.empty:
+            st.markdown("##### Microclimate: InnovaTech Bio inoculated vs. untreated")
+            st.dataframe(thermal.treatment_comparison, hide_index=True)
+            st.caption(
+                "Inoculated paddocks typically retain higher NDMI/vigor and score cooler; "
+                "shade and TWI are site properties, not product effects."
+            )
+    else:
+        st.info("No pasture_heat_forecast_sample.csv found for this data source; thermal view skipped.")
 
     status_colors = {"READY_FOR_ROTATION": PALETTE["green"], "RECOVERING": PALETTE["amber"], "OVERGRAZED": PALETTE["red"]}
     left, right = st.columns([1, 1])
@@ -583,7 +735,13 @@ def view_drone() -> None:
 # ---------------------------------------------------------------------------
 # Suite report
 # ---------------------------------------------------------------------------
-def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any) -> str:
+def build_suite_report(
+    trial_bundle: Any,
+    roi: Any,
+    pasture: Any,
+    orchard: Any,
+    thermal: Any | None = None,
+) -> str:
     lines = [
         "# InnovaTech Bio · Digital Intelligence Suite Report",
         "",
@@ -612,6 +770,24 @@ def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any) 
                 f"{row['total_dm_kg_ha']:.0f} kg DM/ha, {row['carrying_capacity_ugg_ha']:.1f} UGG/ha, "
                 f"status {row['rotation_status']}."
             )
+    if thermal is not None:
+        lines.extend(
+            [
+                "",
+                "### Herd thermal comfort",
+                f"- {thermal.banner_text}",
+                f"- Shade/CHM: {thermal.badges['shade_chm'].format_badge()}",
+                f"- LST: {thermal.badges['lst'].format_badge()}",
+            ]
+        )
+        if thermal.heat_wave and not thermal.refuges.empty:
+            refuges = ", ".join(
+                f"{row['paddock_id']} ({row['thermal_comfort_score']:.1f}, {row['cooling_advantage_c']:+.2f} °C)"
+                for _, row in thermal.refuges.iterrows()
+            )
+            lines.append(f"- Heat-refuge rotation: {refuges}.")
+        else:
+            lines.append("- No heat wave (THI ≥ 72) in the 7-day forecast.")
     lines.extend(["", "## Pillar 3 · Orchard & Tree Alerts"])
     alerts = orchard.alerts_df
     if alerts.empty:
@@ -674,6 +850,7 @@ try:
     trial_bundle, roi = load_trial(str(data_dir))
     pasture = load_pasture(str(data_dir))
     orchard = load_orchard(str(data_dir))
+    thermal = load_thermal(str(data_dir))
 except FileNotFoundError as exc:
     st.error(f"Could not load fixture data from {data_dir}: {exc}")
     st.stop()
@@ -714,11 +891,17 @@ with tab_overview:
     )
     st.dataframe(coverage_rows, hide_index=True)
 
-    cols = st.columns(4)
+    cols = st.columns(5)
     kpi_card(cols[0], "Trial NPK offset", fmt(roi.synthetic_npk_offset_pct, 1, suffix="%"))
     kpi_card(cols[1], "Bio-input ROI", fmt(roi.bio_input_roi_pct, 0, suffix="%"))
     kpi_card(cols[2], "Pasture alerts", f"{int((pasture.paddocks_summary['rotation_status'] == 'OVERGRAZED').sum())}")
     kpi_card(cols[3], "Orchard alerts", f"{len(orchard.alerts_df)}")
+    kpi_card(
+        cols[4],
+        "Herd heat stress",
+        thermal.current_level.replace("_", " ").title() if thermal is not None else "n/a",
+        help_text=f"Current THI {thermal.current_thi:.1f}; peak {thermal.peak_thi:.1f}" if thermal is not None else None,
+    )
 
     st.markdown("#### What each pillar answers")
     st.markdown(
@@ -729,7 +912,7 @@ with tab_overview:
     )
     st.download_button(
         "Download suite report (Markdown)",
-        data=build_suite_report(trial_bundle, roi, pasture, orchard).encode("utf-8"),
+        data=build_suite_report(trial_bundle, roi, pasture, orchard, thermal).encode("utf-8"),
         file_name="innovatech_bio_suite_report.md",
         mime="text/markdown",
     )
@@ -738,7 +921,7 @@ with tab_trial:
     view_bioinput(data_dir)
 
 with tab_pasture:
-    view_pasture(data_dir)
+    view_pasture(data_dir, thermal)
 
 with tab_orchard:
     view_orchard(data_dir)
@@ -748,7 +931,7 @@ with tab_drone:
 
 with tab_report:
     st.subheader("Grower-ready report")
-    report = build_suite_report(trial_bundle, roi, pasture, orchard)
+    report = build_suite_report(trial_bundle, roi, pasture, orchard, thermal)
     st.markdown(report)
     st.download_button(
         "Download report (Markdown)",

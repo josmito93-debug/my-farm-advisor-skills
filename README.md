@@ -714,7 +714,7 @@ a commercial digital intelligence suite for **InnovaTech Bio**
 | Pillar | What it does |
 | --- | --- |
 | **Biofertilizer Trial & ROI** | Joins `yield_comparison.json` to trial boundaries, compares Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, and computes synthetic NPK offset %, yield stability, and net margin (`USD/ha`) |
-| **Livestock & Pasture (`potreros`)** | *Brachiaria*, *Panicum*, *Cynodon*, and *Lolium* forage dry matter (`kg DM/ha`), post-grazing recovery, and `UGG/ha` stocking alerts with inoculated vs. untreated comparison |
+| **Livestock & Pasture (`potreros`)** | *Brachiaria*, *Panicum*, *Cynodon*, and *Lolium* forage dry matter (`kg DM/ha`), post-grazing recovery, and `UGG/ha` stocking alerts with inoculated vs. untreated comparison, plus THI heat-stress forecasts and heat-refuge paddock ranking |
 | **Tree & Orchard Alerts** | Sub-parcel and individual crown `NDVI`/`NDRE`/`NDWI`/`NDMI` Z-score dip detection with georeferenced `LOW`/`WATCH`/`CRITICAL` pins |
 | **Drone & VRT** | `CHM = DSM − DTM`, stand/gap detection, `TWI`, K-means zones (`k=3..5`), and `GeoPackage`/`Shapefile`/`ISO-XML` prescriptions |
 

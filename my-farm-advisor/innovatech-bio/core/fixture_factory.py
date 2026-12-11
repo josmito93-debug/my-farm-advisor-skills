@@ -203,15 +203,16 @@ def build_pasture_paddocks_geojson() -> dict[str, Any]:
     """Build EPSG:4326 GeoJSON rotational grazing paddocks (potreros) across tropical and temperate species."""
     base_lon, base_lat = -75.512, 5.068  # Tropical Andean/foothill pasture coordinates
     specs = [
-        ("PAD-01", "Potrero La Vega 1", "innovatech_inoculated", "Brachiaria brizantha", 1400.0, 2600.0, 22.0, "2025-07-02", 0.0, 0.0),
-        ("PAD-02", "Potrero La Vega 2", "untreated", "Brachiaria brizantha", 1400.0, 2600.0, 24.0, "2025-07-02", 0.0032, 0.0),
-        ("PAD-03", "Potrero El Roble 3", "innovatech_inoculated", "Panicum maximum", 1500.0, 2800.0, 18.0, "2025-07-12", 0.0064, 0.0),
-        ("PAD-04", "Potrero El Roble 4", "untreated", "Panicum maximum", 1500.0, 2800.0, 32.0, "2025-07-18", 0.0, 0.0030),
-        ("PAD-05", "Potrero San Jose 5", "innovatech_inoculated", "Cynodon nlemfuensis", 1200.0, 2400.0, 16.0, "2025-07-05", 0.0032, 0.0030),
-        ("PAD-06", "Potrero Alto 6", "innovatech_inoculated", "Lolium perenne", 1300.0, 2500.0, 15.0, "2025-07-10", 0.0064, 0.0030),
+        # pid, name, treatment, species, residual, entry, herd_ugg, exit_date, shade, twi_p95, lst_c, chm, ox, oy
+        ("PAD-01", "Potrero La Vega 1", "innovatech_inoculated", "Brachiaria brizantha", 1400.0, 2600.0, 22.0, "2025-07-02", 38.0, 10.8, 31.2, True, 0.0, 0.0),
+        ("PAD-02", "Potrero La Vega 2", "untreated", "Brachiaria brizantha", 1400.0, 2600.0, 24.0, "2025-07-02", 8.0, 7.1, 36.4, True, 0.0032, 0.0),
+        ("PAD-03", "Potrero El Roble 3", "innovatech_inoculated", "Panicum maximum", 1500.0, 2800.0, 18.0, "2025-07-12", 45.0, 11.2, 30.6, True, 0.0064, 0.0),
+        ("PAD-04", "Potrero El Roble 4", "untreated", "Panicum maximum", 1500.0, 2800.0, 32.0, "2025-07-18", 4.0, 6.2, None, True, 0.0, 0.0030),
+        ("PAD-05", "Potrero San Jose 5", "innovatech_inoculated", "Cynodon nlemfuensis", 1200.0, 2400.0, 16.0, "2025-07-05", 22.0, 9.4, 33.0, False, 0.0032, 0.0030),
+        ("PAD-06", "Potrero Alto 6", "innovatech_inoculated", "Lolium perenne", 1300.0, 2500.0, 15.0, "2025-07-10", 15.0, 8.1, None, False, 0.0064, 0.0030),
     ]
     features = []
-    for pid, name, trt, species, res_dm, entry_dm, herd_ugg, exit_dt, ox, oy in specs:
+    for pid, name, trt, species, res_dm, entry_dm, herd_ugg, exit_dt, shade, twi_p95, lst_c, chm, ox, oy in specs:
         features.append(
             {
                 "type": "Feature",
@@ -225,6 +226,12 @@ def build_pasture_paddocks_geojson() -> dict[str, Any]:
                     "current_herd_ugg": herd_ugg,
                     "target_occupation_days": 4,
                     "last_grazing_exit_date": exit_dt,
+                    "shade_pct": shade,
+                    "twi_p95": twi_p95,
+                    "lst_c": lst_c,
+                    "chm_available": chm,
+                    "forecast_temp_c": 28.0,
+                    "forecast_rh_pct": 55.0,
                 },
                 "geometry": _rect_polygon(base_lon + ox, base_lat + oy, 0.0028, 0.0026),
             }
@@ -235,6 +242,20 @@ def build_pasture_paddocks_geojson() -> dict[str, Any]:
         "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
         "features": features,
     }
+
+
+def build_heat_forecast_df() -> pd.DataFrame:
+    """Build a 7-day heat-wave forecast where THI crosses 72, 79, and 89."""
+    rows = [
+        ("2025-08-02", 24.0, 50.0),
+        ("2025-08-03", 28.0, 55.0),
+        ("2025-08-04", 30.0, 60.0),
+        ("2025-08-05", 33.0, 65.0),
+        ("2025-08-06", 35.0, 72.0),
+        ("2025-08-07", 36.0, 60.0),
+        ("2025-08-08", 31.0, 50.0),
+    ]
+    return pd.DataFrame(rows, columns=["date", "forecast_temp_c", "forecast_rh_pct"])
 
 
 def build_pasture_timeseries_df() -> pd.DataFrame:
@@ -400,6 +421,7 @@ def write_committed_fixtures(target_dir: Path | None = None) -> dict[str, Path]:
         "trial_zones": out / "trial_zones_sample.geojson",
         "pasture_paddocks": out / "pasture_paddocks_sample.geojson",
         "pasture_timeseries": out / "pasture_timeseries_sample.csv",
+        "pasture_heat_forecast": out / "pasture_heat_forecast_sample.csv",
         "orchard_blocks": out / "orchard_blocks_sample.geojson",
         "orchard_timeseries": out / "orchard_timeseries_sample.csv",
     }
@@ -414,6 +436,7 @@ def write_committed_fixtures(target_dir: Path | None = None) -> dict[str, Path]:
         json.dumps(build_pasture_paddocks_geojson(), indent=2) + "\n", encoding="utf-8"
     )
     build_pasture_timeseries_df().to_csv(paths["pasture_timeseries"], index=False)
+    build_heat_forecast_df().to_csv(paths["pasture_heat_forecast"], index=False)
     paths["orchard_blocks"].write_text(
         json.dumps(build_orchard_blocks_geojson(), indent=2) + "\n", encoding="utf-8"
     )

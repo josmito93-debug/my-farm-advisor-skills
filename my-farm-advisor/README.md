@@ -409,7 +409,9 @@ inoculants. It adds four operational pillars on top of the same runtime contract
    yield stability under heat/drought, and net margin (`USD/ha`).
 2. **Livestock & Pasture (`potreros`)** — *Brachiaria*, *Panicum*, *Cynodon*, and
    *Lolium* forage dry matter (`kg DM/ha`), post-grazing recovery, and `UGG/ha`
-   stocking alerts with inoculated vs. untreated paddock comparison.
+   stocking alerts with inoculated vs. untreated paddock comparison, plus THI
+   heat-stress forecasting, a 0–100 Thermal Comfort Score, and heat-refuge
+   rotation recommendations.
 3. **Tree & Orchard Early Warning** — sub-parcel and individual crown
    `NDVI`/`NDRE`/`NDWI`/`NDMI` Z-score dip detection with georeferenced
    `LOW`/`WATCH`/`CRITICAL` pins.

@@ -93,6 +93,11 @@ joins on `zone_id` when present, otherwise `field_id`, and verifies UTM area.
 | `current_herd_ugg` | float | Current herd in UGG (1 UGG = 450 kg LW) |
 | `last_grazing_exit_date` | ISO date | Start of recovery window |
 | `target_occupation_days` | int | Planned grazing days |
+| `shade_pct` | float | Share of paddock with CHM > 2.5 m or tree-cover proxy |
+| `twi_p95` | float | P95 Topographic Wetness Index (from `micro_topography.py` or DEM proxy) |
+| `lst_c` | float or null | Land Surface Temperature (°C); null when LST is unavailable |
+| `chm_available` | bool | Whether a drone CHM supported `shade_pct` |
+| `forecast_temp_c`, `forecast_rh_pct` | float | Current conditions used for the paddock THI snapshot |
 | geometry | Polygon | EPSG:4326 |
 
 `pasture_timeseries_sample.csv`:

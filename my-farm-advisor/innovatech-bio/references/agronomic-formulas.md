@@ -95,6 +95,65 @@ carrying_capacity = grazeable_DM / (13.5 × occupation_days)
 | `READY_FOR_ROTATION` | `total_DM ≥ entry_threshold` and `NDVI ≥ 0.62` |
 | `RECOVERING` | Everything else |
 
+## Pillar 2b · Herd Thermal Comfort & Microclimate Cooling
+
+### Temperature-Humidity Index (THI)
+
+```text
+THI = (1.8 × T + 32) − [(0.55 − 0.0055 × RH) × (1.8 × T − 26)]
+```
+
+`T` is air temperature (°C); `RH` is relative humidity (%).
+
+| Alert level | THI |
+| --- | --- |
+| `COMFORT` | < 72 |
+| `MILD_STRESS` | 72 – 78.99 |
+| `MODERATE_STRESS` | 79 – 88.99 |
+| `SEVERE_STRESS` | ≥ 89 |
+
+Example: `T = 30 °C`, `RH = 60%` → `THI = 79.84` (`MODERATE_STRESS`).
+
+### Thermal Comfort Score (0–100)
+
+Four layers, weighted and renormalized over whichever layers are present:
+
+| Layer | Default weight | Score rule |
+| --- | ---: | --- |
+| Tree canopy shade | 40% | `clip(shade_pct / 50, 0, 1) × 100`; `shade_pct` is the paddock share with `CHM > 2.5 m` or a tree-cover proxy, adjusted for afternoon solar exposure when available |
+| Evapotranspirative cooling | 30% | `0.6 × clip(NDMI / 0.5, 0, 1) + 0.4 × clip((NDVI − 0.2) / 0.65, 0, 1)`, each ×100 |
+| Topographic moisture persistence | 20% | `clip((TWI_P95 − 4) / 8, 0, 1) × 100` |
+| Measured surface thermal anomaly | 10% | `clip(0.5 − ΔLST / 12, 0, 1) × 100`, `ΔLST = LST_paddock − ranch mean LST` |
+
+```text
+score = Σ(w_i × s_i) / Σ(w_i)     for available layers only
+```
+
+- Missing LST drops the 10% weight and renormalizes the rest.
+- Missing shade/CHM drops the 40% weight and renormalizes the rest.
+- Every partial paddock is badged; scores are never extrapolated to missing units.
+
+### Cooling advantage (°C)
+
+```text
+cooling_advantage = (score − ranch_mean_score) / 100 × 4.0 °C
+```
+
+A 0–4 °C screening span relative to the ranch mean. Negative values are warmer
+than the ranch mean. This is a ranking estimate, not a measured air temperature.
+
+### Heat-refuge rotation
+
+When any forecast day reaches `THI ≥ 72`:
+
+1. Keep paddocks with `grazeable_DM > 0`.
+2. Rank by Thermal Comfort Score (descending).
+3. Prefer `READY_FOR_ROTATION` paddocks and flag `RECOVERING` ones.
+4. Recommend the top 3 as heat-refuge paddocks.
+
+If no forecast day reaches `THI 72`, no refuge recommendation is emitted.
+
+
 ## Pillar 3 · Tree & Orchard Early Warning
 
 ### Rolling Z-score

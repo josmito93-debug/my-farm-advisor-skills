@@ -13,7 +13,7 @@ filenames when available.
 | Pillar | Workflow | Core outputs |
 | --- | --- | --- |
 | **1. Biofertilizer Trial & ROI** | [`bio-input-intelligence/`](bio-input-intelligence/GUIDE.md) | Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, synthetic NPK offset %, yield stability, net margin (`USD/ha`) |
-| **2. Livestock & Pasture** | [`pasture-livestock-monitor/`](pasture-livestock-monitor/GUIDE.md) | Forage dry matter (`kg DM/ha`), post-grazing recovery, `UGG/ha` carrying capacity, `OVERGRAZED` / `RECOVERING` / `READY_FOR_ROTATION` |
+| **2. Livestock & Pasture** | [`pasture-livestock-monitor/`](pasture-livestock-monitor/GUIDE.md) | Forage dry matter (`kg DM/ha`), post-grazing recovery, `UGG/ha` carrying capacity, THI heat-stress forecast, 0–100 Thermal Comfort Score, and heat-refuge rotation |
 | **3. Tree & Orchard Alerts** | [`tree-orchard-alerts/`](tree-orchard-alerts/GUIDE.md) | Z-score and sudden-dip detection, georeferenced `LOW` / `WATCH` / `CRITICAL` pins |
 | **4. Drone & VRT** | [`drone-analytics-pipeline/`](drone-analytics-pipeline/GUIDE.md) | `CHM = DSM − DTM`, stands/gaps, `TWI`, K-means zones (`k=3..5`), GPKG/SHP/ISO-XML |
 
@@ -90,7 +90,7 @@ innovatech-bio/
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples
 │   └── output/.gitignore    # Heavy exports stay untracked
-└── tests/                   # 19 unit/integration tests
+└── tests/                   # 26 unit/integration tests
 ```
 
 ## Guardrails

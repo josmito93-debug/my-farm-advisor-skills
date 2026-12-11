@@ -19,7 +19,13 @@
         "entry_threshold_dm_kg_ha": 2600.0,
         "current_herd_ugg": 22.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-02"
+        "last_grazing_exit_date": "2025-07-02",
+        "shade_pct": 38.0,
+        "twi_p95": 10.8,
+        "lst_c": 31.2,
+        "chm_available": true,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",
@@ -60,7 +66,13 @@
         "entry_threshold_dm_kg_ha": 2600.0,
         "current_herd_ugg": 24.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-02"
+        "last_grazing_exit_date": "2025-07-02",
+        "shade_pct": 8.0,
+        "twi_p95": 7.1,
+        "lst_c": 36.4,
+        "chm_available": true,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",
@@ -101,7 +113,13 @@
         "entry_threshold_dm_kg_ha": 2800.0,
         "current_herd_ugg": 18.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-12"
+        "last_grazing_exit_date": "2025-07-12",
+        "shade_pct": 45.0,
+        "twi_p95": 11.2,
+        "lst_c": 30.6,
+        "chm_available": true,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",
@@ -142,7 +160,13 @@
         "entry_threshold_dm_kg_ha": 2800.0,
         "current_herd_ugg": 32.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-18"
+        "last_grazing_exit_date": "2025-07-18",
+        "shade_pct": 4.0,
+        "twi_p95": 6.2,
+        "lst_c": null,
+        "chm_available": true,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",
@@ -183,7 +207,13 @@
         "entry_threshold_dm_kg_ha": 2400.0,
         "current_herd_ugg": 16.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-05"
+        "last_grazing_exit_date": "2025-07-05",
+        "shade_pct": 22.0,
+        "twi_p95": 9.4,
+        "lst_c": 33.0,
+        "chm_available": false,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",
@@ -224,7 +254,13 @@
         "entry_threshold_dm_kg_ha": 2500.0,
         "current_herd_ugg": 15.0,
         "target_occupation_days": 4,
-        "last_grazing_exit_date": "2025-07-10"
+        "last_grazing_exit_date": "2025-07-10",
+        "shade_pct": 15.0,
+        "twi_p95": 8.1,
+        "lst_c": null,
+        "chm_available": false,
+        "forecast_temp_c": 28.0,
+        "forecast_rh_pct": 55.0
       },
       "geometry": {
         "type": "Polygon",

@@ -111,6 +111,17 @@ joins on `zone_id` when present, otherwise `field_id`, and verifies UTM area.
 | `gdd_daily` | °C-days |
 | `precip_mm` | mm/day |
 
+`pasture_heat_forecast_sample.csv` (7-day horizon):
+
+| Column | Units |
+| --- | --- |
+| `date` | ISO date |
+| `forecast_temp_c` | °C (daily max or hourly value) |
+| `forecast_rh_pct` | % |
+
+For hourly feeds, `thermal_comfort.daily_peak_thi()` accepts a `timestamp`
+column and aggregates to daily peak THI before the alert tiers are applied.
+
 ## 4. Orchard blocks and tree crowns (Pillar 3)
 
 `orchard_blocks_sample.geojson` (`EPSG:4326`): `unit_id`, `unit_type`

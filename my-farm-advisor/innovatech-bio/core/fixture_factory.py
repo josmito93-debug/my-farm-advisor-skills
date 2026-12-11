@@ -208,7 +208,7 @@ def build_pasture_paddocks_geojson() -> dict[str, Any]:
         ("PAD-02", "Potrero La Vega 2", "untreated", "Brachiaria brizantha", 1400.0, 2600.0, 24.0, "2025-07-02", 8.0, 7.1, 36.4, True, 0.0032, 0.0),
         ("PAD-03", "Potrero El Roble 3", "innovatech_inoculated", "Panicum maximum", 1500.0, 2800.0, 18.0, "2025-07-12", 45.0, 11.2, 30.6, True, 0.0064, 0.0),
         ("PAD-04", "Potrero El Roble 4", "untreated", "Panicum maximum", 1500.0, 2800.0, 32.0, "2025-07-18", 4.0, 6.2, None, True, 0.0, 0.0030),
-        ("PAD-05", "Potrero San Jose 5", "innovatech_inoculated", "Cynodon nlemfuensis", 1200.0, 2400.0, 16.0, "2025-07-05", 22.0, 9.4, 33.0, False, 0.0032, 0.0030),
+        ("PAD-05", "Potrero San Jose 5", "innovatech_inoculated", "Cynodon nlemfuensis", 1200.0, 2400.0, 16.0, "2025-07-05", 34.0, 10.2, 32.0, False, 0.0032, 0.0030),
         ("PAD-06", "Potrero Alto 6", "innovatech_inoculated", "Lolium perenne", 1300.0, 2500.0, 15.0, "2025-07-10", 15.0, 8.1, None, False, 0.0064, 0.0030),
     ]
     features = []

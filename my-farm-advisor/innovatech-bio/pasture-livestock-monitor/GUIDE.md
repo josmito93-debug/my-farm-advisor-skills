@@ -95,9 +95,11 @@ badged. `cooling_advantage_c` is a 0–4 °C screening estimate vs. the ranch me
 
 ### Heat-refuge rotation
 
-When any forecast day reaches `THI ≥ 72`, paddocks with grazeable forage are
-ranked by Thermal Comfort Score and the top 3 are recommended, preferring
-`READY_FOR_ROTATION` paddocks. If no day reaches 72, no recommendation is made.
+When any forecast day reaches `THI ≥ 72`, paddocks with a Thermal Comfort Score
+≥ 70 and grazeable forage are ranked by score, and the top 3 are recommended,
+preferring `READY_FOR_ROTATION` paddocks. If no paddock clears both filters, the
+ranking relaxes to score-only and then to grazeable forage. If no day reaches
+72, no recommendation is made.
 
 ```bash
 PY="${DATA_PIPELINE_DATA_ROOT:-$HOME/my-farm-advisor-runtime}/data-pipeline/.venv/bin/python"

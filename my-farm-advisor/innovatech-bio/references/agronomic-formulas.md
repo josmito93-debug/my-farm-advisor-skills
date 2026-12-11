@@ -146,12 +146,14 @@ than the ranch mean. This is a ranking estimate, not a measured air temperature.
 
 When any forecast day reaches `THI ≥ 72`:
 
-1. Keep paddocks with `grazeable_DM > 0`.
+1. Keep paddocks with `Thermal Comfort Score ≥ 70` and `grazeable_DM > 0`.
 2. Rank by Thermal Comfort Score (descending).
 3. Prefer `READY_FOR_ROTATION` paddocks and flag `RECOVERING` ones.
 4. Recommend the top 3 as heat-refuge paddocks.
 
-If no forecast day reaches `THI 72`, no refuge recommendation is emitted.
+If no paddock clears both filters, the ranking falls back to score-only and then
+to grazeable forage, with a warning. If no forecast day reaches `THI 72`, no
+refuge recommendation is emitted.
 
 
 ## Pillar 3 · Tree & Orchard Early Warning

@@ -10,6 +10,7 @@ This directory owns the four InnovaTech Bio precision-agriculture pillars (`bio-
 2. **Optical Cloud Gate (`>=95%`):** Screen optical satellite scenes through `core/quality_gates.py` (`cloud_free_pct >= 95.0`). Never interpolate rejected scenes.
 3. **Explicit Coverage Badges:** Emit coverage badges (`covered/total`) for every pillar. Never extrapolate partial sensor or trial coverage as a farm-wide average.
 4. **Asset Policy:** Keep committed fixtures under `examples/fixtures/` lightweight (`<100 KB` total). Generate synthetic GeoTIFF rasters in temporary directories during tests; keep runtime orthomosaics and generated `GeoPackage`/`Shapefile`/`ISO-XML` exports gitignored.
+5. **Visual System:** The dark-slate AgriTech design system lives in `app/theme.py`. Use its palette, KPI cards, coverage pills, decision banners, and `theme.apply_layout()` for every Plotly figure. Keep the 5-second hierarchy: header + quality pills, four hero KPI cards, "Today's field decision" banner, 65/35 map + ranking canvas, then technical audit tables inside expanders.
 
 ## Local-delta-only reminder
 

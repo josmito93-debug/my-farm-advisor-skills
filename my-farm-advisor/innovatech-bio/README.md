@@ -53,6 +53,7 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 ```bash
 "${PY}" -m streamlit run \
   my-farm-advisor/innovatech-bio/app/innovatech_app.py \
+  --theme.base dark \
   --server.headless true --server.port 8501 --server.address 0.0.0.0
 ```
 
@@ -60,8 +61,26 @@ Open `http://localhost:8501` locally, or forward port `8501` from the Coder
 dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Bio-Input ROI**,
 **Pasture & Livestock**, **Orchard Alerts**, **Drone & VRT**, **Suite Report**.
 
-The sidebar switches between the bundled fixtures and a runtime folder that
-contains the same filenames.
+The header toggle switches between **Sample Fixtures** and **Runtime Data**
+(a folder with the same filenames); coverage and sensor-quality pills sit next
+to it on every screen.
+
+### Design system (5-second hierarchy)
+
+[`app/theme.py`](app/theme.py) owns the dark-slate palette, CSS, KPI cards,
+coverage pills, decision banners, and the unified Plotly layout helper. Every
+tab follows the same order:
+
+1. Brand header + data-source toggle + coverage/quality pills.
+2. Four hero KPI cards with plain-language labels, units, and delta pills.
+3. **Today's field decision** banner with a bilingual operator recommendation.
+4. 65% map / 35% ranked bar canvas with pill-style layer switchers.
+5. Technical audit tables, rejected scenes, CRS metadata, and formulas inside
+   `st.expander(...)` at the bottom.
+
+Semantic colors: emerald `#10B981` (optimal / bio gain), cyan `#06B6D4`
+(moisture / TWI), amber `#F59E0B` (watch / mild stress), coral `#EF4444`
+(critical / severe stress).
 
 ## Run each pillar
 
@@ -86,11 +105,12 @@ innovatech-bio/
 ├── tree-orchard-alerts/     # Pillar 3
 ├── drone-analytics-pipeline/  # Pillar 4
 ├── app/innovatech_app.py    # Unified Streamlit + Plotly dashboard
+├── app/theme.py             # Dark-slate design system, KPI cards, Plotly layout
 ├── references/              # Data contracts, formulas, CRS policy
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples
 │   └── output/.gitignore    # Heavy exports stay untracked
-└── tests/                   # 26 unit/integration tests
+└── tests/                   # 27 unit/integration tests
 ```
 
 ## Guardrails

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """InnovaTech Bio unified digital intelligence dashboard.
 
+A dark-slate AgriTech workspace with four operational pillars:
+biofertilizer trial ROI, pasture/livestock (including herd thermal comfort),
+orchard early warning, and drone VRT prescriptions.
+
 Run from the repository root:
 
     export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
     PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
     "${PY}" -m streamlit run \
         my-farm-advisor/innovatech-bio/app/innovatech_app.py
-
-The app ships with bundled lightweight fixtures and can read a runtime folder
-with the same filenames for grower-specific data.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
+import theme  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
 import yield_eval as ye  # noqa: E402
 from core import fixture_factory as ff  # noqa: E402
@@ -54,54 +56,19 @@ from core import quality_gates as qg  # noqa: E402
 
 
 st.set_page_config(
-    page_title="InnovaTech Bio · Digital Intelligence Suite",
+    page_title="InnovaTech Bio · Precision Intelligence Suite",
     page_icon="🌱",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
+st.markdown(theme.CSS, unsafe_allow_html=True)
 
-PALETTE = {
-    "ink": "#10241c",
-    "muted": "#5b6f66",
-    "green": "#1f7a4d",
-    "lime": "#8ec641",
-    "amber": "#d99a1b",
-    "red": "#c0392b",
-    "blue": "#2b6cb0",
-    "bg": "#f6f8f5",
-}
-
-CSS = f"""
-<style>
-.block-container {{ padding-top: 1.6rem; }}
-.hero {{
-  background: linear-gradient(110deg, #0f2e22 0%, #1f7a4d 65%, #8ec641 100%);
-  color: #ffffff; border-radius: 16px; padding: 1.2rem 1.5rem; margin-bottom: 1rem;
-}}
-.hero h1 {{ margin: 0 0 .2rem 0; font-size: 1.9rem; }}
-.hero p {{ margin: 0; opacity: .92; }}
-.badge {{
-  display: inline-block; padding: .18rem .55rem; border-radius: 999px;
-  font-size: .74rem; font-weight: 600; margin-right: .35rem; margin-top: .35rem;
-  background: #e7f3ea; color: #1f5d3f; border: 1px solid #cfe6d7;
-}}
-.badge.warn {{ background: #fdf3dd; color: #8a5a00; border-color: #f1dfae; }}
-.note {{ color: {PALETTE['muted']}; font-size: .85rem; }}
-</style>
-"""
+FIXTURES = SUITE_DIR / "examples" / "fixtures"
 
 
-def badge_class(badge: qg.CoverageBadge) -> str:
-    return "" if badge.is_complete else " warn"
-
-
-def render_badge(badge: qg.CoverageBadge) -> None:
-    st.markdown(
-        f"<span class='badge{badge_class(badge)}'>{badge.format_badge()}</span>",
-        unsafe_allow_html=True,
-    )
-
-
+# ---------------------------------------------------------------------------
+# Formatting and data loading
+# ---------------------------------------------------------------------------
 def fmt(value: Any, digits: int = 1, prefix: str = "", suffix: str = "") -> str:
     try:
         if value is None or pd.isna(value):
@@ -109,22 +76,6 @@ def fmt(value: Any, digits: int = 1, prefix: str = "", suffix: str = "") -> str:
         return f"{prefix}{float(value):,.{digits}f}{suffix}"
     except (TypeError, ValueError):
         return str(value)
-
-
-def kpi_card(column: Any, label: str, value: str, help_text: str = "") -> None:
-    column.metric(label, value, help=help_text or None)
-
-
-# ---------------------------------------------------------------------------
-# Data loading (bundled fixtures or a runtime folder with identical filenames)
-# ---------------------------------------------------------------------------
-FIXTURES = SUITE_DIR / "examples" / "fixtures"
-
-
-def resolve_data_dir(source: str, runtime_dir: str) -> Path:
-    if source == "Runtime folder" and runtime_dir.strip():
-        return Path(runtime_dir).expanduser().resolve()
-    return FIXTURES
 
 
 @st.cache_data(show_spinner=False)
@@ -147,15 +98,6 @@ def load_pasture(data_dir: str) -> Any:
 
 
 @st.cache_data(show_spinner=False)
-def load_orchard(data_dir: str) -> Any:
-    root = Path(data_dir)
-    return oa.evaluate_orchard_alerts(
-        root / "orchard_blocks_sample.geojson",
-        root / "orchard_timeseries_sample.csv",
-    )
-
-
-@st.cache_data(show_spinner=False)
 def load_thermal(data_dir: str) -> Any | None:
     root = Path(data_dir)
     forecast_path = root / "pasture_heat_forecast_sample.csv"
@@ -166,6 +108,15 @@ def load_thermal(data_dir: str) -> Any | None:
         root / "pasture_timeseries_sample.csv",
     )
     return thm.evaluate_thermal_comfort(pasture.paddocks_gdf, pd.read_csv(forecast_path))
+
+
+@st.cache_data(show_spinner=False)
+def load_orchard(data_dir: str) -> Any:
+    root = Path(data_dir)
+    return oa.evaluate_orchard_alerts(
+        root / "orchard_blocks_sample.geojson",
+        root / "orchard_timeseries_sample.csv",
+    )
 
 
 @st.cache_resource(show_spinner=False)
@@ -184,220 +135,445 @@ def load_drone_demo() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Shared map helpers
+# Map and chart helpers
 # ---------------------------------------------------------------------------
 def centroids_4326(gdf: gpd.GeoDataFrame) -> gpd.GeoSeries:
-    """Accurate EPSG:4326 centroids via a metric projection (avoids geographic-CRS warnings)."""
     if gdf.empty:
         return gpd.GeoSeries([], crs="EPSG:4326")
     utm = gdf.estimate_utm_crs()
     return gdf.to_crs(utm).centroid.to_crs("EPSG:4326")
 
 
-def polygon_map(gdf: gpd.GeoDataFrame, value: str | None, label: str, colorscale: str = "YlGn") -> Any:
+def _location_key(gdf: gpd.GeoDataFrame) -> str:
+    for key in ("zone_id", "paddock_id", "unit_id"):
+        if key in gdf.columns:
+            return key
+    raise KeyError("GeoDataFrame needs zone_id, paddock_id, or unit_id for mapping.")
+
+
+def polygon_map(
+    gdf: gpd.GeoDataFrame,
+    value: str | None,
+    title: str,
+    colorscale: Any | None = None,
+    color_column: str | None = None,
+    color_map: dict[str, str] | None = None,
+    hover_data: dict[str, Any] | None = None,
+    height: int = 430,
+) -> Any:
     if gdf.empty:
         return None
     data = gdf.copy()
     cents = centroids_4326(data)
-    data["_center_lat"] = cents.y.to_numpy()
-    data["_center_lon"] = cents.x.to_numpy()
-    geojson = json.loads(data.to_json())
-    location_key = "zone_id" if "zone_id" in data.columns else "paddock_id" if "paddock_id" in data.columns else "unit_id"
-    center = {"lat": float(data["_center_lat"].mean()), "lon": float(data["_center_lon"].mean())}
+    data["_lat"] = cents.y.to_numpy()
+    data["_lon"] = cents.x.to_numpy()
+    key = _location_key(data)
+    geojson = json.loads(data.to_json(default=str))
+    center = {"lat": float(data["_lat"].mean()), "lon": float(data["_lon"].mean())}
     kwargs: dict[str, Any] = dict(
         data_frame=data,
         geojson=geojson,
-        locations=location_key,
-        featureidkey=f"properties.{location_key}",
-        hover_name=location_key,
-        map_style="open-street-map",
+        locations=key,
+        featureidkey=f"properties.{key}",
+        hover_name=key,
+        hover_data=hover_data,
+        map_style="carto-darkmatter",
         center=center,
-        zoom=14,
-        opacity=0.75,
-        height=430,
+        zoom=13,
+        opacity=0.82,
+        height=height,
     )
-    if value and value in data.columns:
-        return px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
-    return px.choropleth_map(color_discrete_sequence=[PALETTE["green"]], **kwargs)
+    if color_column and color_map:
+        fig = px.choropleth_map(color=color_column, color_discrete_map=color_map, **kwargs)
+        theme.apply_layout(fig, height=height, show_legend=True)
+    elif value:
+        fig = px.choropleth_map(
+            color=value,
+            color_continuous_scale=colorscale or theme.COMFORT_SCALE,
+            **kwargs,
+        )
+        theme.apply_layout(fig, height=height)
+        fig.update_layout(coloraxis_colorbar=dict(thickness=9, len=0.68, outlinewidth=0, tickfont=dict(size=10)))
+    else:
+        fig = px.choropleth_map(color_discrete_sequence=[theme.PALETTE["emerald"]], **kwargs)
+        theme.apply_layout(fig, height=height)
+    fig.update_layout(title=title)
+    return fig
 
 
-def point_map(gdf: gpd.GeoDataFrame, color: str, color_map: dict[str, str] | None, label: str) -> Any:
+def point_map(
+    gdf: gpd.GeoDataFrame,
+    color: str,
+    title: str,
+    color_map: dict[str, str] | None = None,
+    color_scale: Any | None = None,
+    hover_data: dict[str, Any] | None = None,
+    size_col: str | None = None,
+    height: int = 430,
+) -> Any:
     data = gdf.copy()
     cents = centroids_4326(data)
     data["_lat"] = cents.y.to_numpy()
     data["_lon"] = cents.x.to_numpy()
-    return px.scatter_map(
-        data,
+    key = _location_key(data)
+    kwargs: dict[str, Any] = dict(
+        data_frame=data,
         lat="_lat",
         lon="_lon",
         color=color,
-        color_discrete_map=color_map,
-        hover_name=label,
-        map_style="open-street-map",
+        hover_name=key,
+        hover_data=hover_data,
+        map_style="carto-darkmatter",
         zoom=13,
-        height=430,
-        size_max=18,
+        height=height,
+        size_max=26,
     )
+    if size_col:
+        kwargs["size"] = size_col
+    if color_map:
+        fig = px.scatter_map(color_discrete_map=color_map, **kwargs)
+        theme.apply_layout(fig, height=height, show_legend=True)
+    else:
+        fig = px.scatter_map(color_continuous_scale=color_scale or theme.COMFORT_SCALE, **kwargs)
+        theme.apply_layout(fig, height=height)
+        fig.update_layout(coloraxis_colorbar=dict(thickness=9, len=0.68, outlinewidth=0, tickfont=dict(size=10)))
+    fig.update_layout(title=title)
+    return fig
+
+
+def ranked_bar(
+    df: pd.DataFrame,
+    label_col: str,
+    value_col: str,
+    title: str,
+    suffix: str = "",
+    color_col: str | None = None,
+    color_map: dict[str, str] | None = None,
+    color_scale: Any | None = None,
+    decimals: int = 1,
+    height: int = 430,
+) -> Any:
+    data = df.dropna(subset=[value_col]).copy()
+    data["_text"] = data[value_col].map(lambda v: f"{float(v):,.{decimals}f}{suffix}")
+    kwargs: dict[str, Any] = dict(
+        data_frame=data.sort_values(value_col),
+        x=value_col,
+        y=label_col,
+        orientation="h",
+        text="_text",
+    )
+    if color_col and color_map:
+        kwargs.update(color=color_col, color_discrete_map=color_map)
+    elif color_scale is not None:
+        kwargs.update(color=value_col, color_continuous_scale=color_scale)
+    fig = px.bar(**kwargs)
+    fig.update_traces(textposition="outside", cliponaxis=False, marker_line_width=0)
+    fig.update_layout(
+        title=title,
+        xaxis_title="",
+        yaxis_title="",
+        bargap=0.38,
+        xaxis=dict(showticklabels=False),
+    )
+    theme.apply_layout(fig, height=height, show_legend=bool(color_col and color_map))
+    if color_scale is not None and not color_col:
+        fig.update_layout(coloraxis_showscale=False)
+    return fig
+
+
+def chart(fig: Any) -> None:
+    st.plotly_chart(fig, width="stretch")
+
+
+def pill_html(badges: list[tuple[str, str]]) -> str:
+    return " ".join(theme.pill(text, tone) for text, tone in badges)
+
+
+def coverage_badges(*badges: qg.CoverageBadge, extra: list[tuple[str, str]] | None = None) -> str:
+    items: list[tuple[str, str]] = list(extra or [])
+    for badge in badges:
+        items.append((badge.format_badge(), theme.coverage_tone(badge.status_level)))
+    return pill_html(items)
 
 
 # ---------------------------------------------------------------------------
 # Pillar views
 # ---------------------------------------------------------------------------
-def view_bioinput(data_dir: Path) -> None:
-    st.subheader("Pillar 1 · Biofertilizer Trial & ROI Intelligence")
-    st.caption(
-        "Connects yield-eval `yield_comparison.json` to spatial boundaries, compares Treated vs. "
-        "Control NDVI/NDRE/EVI AUC, and computes synthetic NPK offsets and net margin (USD/ha)."
+def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any) -> None:
+    coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
+    alerts = orchard.alerts_df
+    critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
+    score = float(coolest["thermal_comfort_score"]) if coolest is not None else np.nan
+
+    theme.render_kpis(
+        [
+            {
+                "label": "Synthetic NPK saved",
+                "value": f"{roi.synthetic_npk_offset_pct:.1f}%",
+                "delta": f"{roi.synthetic_npk_offset_kg_ha:.0f} kg/ha less",
+                "tone": "up",
+                "spanish": "Fertilizante sintético ahorrado",
+            },
+            {
+                "label": "Bio net margin",
+                "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha",
+                "delta": f"ROI {roi.bio_input_roi_pct:.0f}%",
+                "tone": "up",
+                "spanish": "Margen neto del bioinsumo",
+            },
+            {
+                "label": "Coolest paddock",
+                "value": str(coolest["paddock_id"]) if coolest is not None else "n/a",
+                "delta": f"{coolest['cooling_advantage_c']:+.1f} °C vs ranch" if coolest is not None else None,
+                "tone": "neutral",
+                "hint": f"Comfort {score:.0f}/100" if thermal is not None else "Thermal data unavailable",
+                "spanish": "Potrero más fresco",
+            },
+            {
+                "label": "Orchard alerts",
+                "value": str(len(alerts)),
+                "delta": f"{critical} critical" if critical else "no critical",
+                "tone": "down" if critical else "neutral",
+                "spanish": "Alertas del huerto",
+            },
+        ]
     )
+
+    if thermal is not None:
+        if thermal.heat_wave and not thermal.refuges.empty:
+            top = thermal.refuges.iloc[0]
+            tone = "critical" if thermal.peak_level == "SEVERE_STRESS" else "watch"
+            st.markdown(
+                theme.banner(
+                    "Today's field decision",
+                    f"Heat wave building to THI {thermal.peak_thi:.0f}. Move the herd into "
+                    f"<strong>{top['paddock_id']}</strong> ({top['thermal_comfort_score']:.0f}/100, "
+                    f"{top['cooling_advantage_c']:+.1f} °C cooler) before the first THI ≥ 72 day.",
+                    "Ola de calor: mueva el ganado al potrero más fresco antes del primer día con THI ≥ 72.",
+                    tone=tone,
+                ),
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                theme.banner(
+                    "Today's field decision",
+                    "No heat wave in the 7-day forecast. Keep the normal rotation and re-check the THI strip tomorrow.",
+                    "Sin ola de calor en 7 días. Mantenga la rotación normal.",
+                    tone="info",
+                ),
+                unsafe_allow_html=True,
+            )
+    else:
+        st.markdown(
+            theme.banner(
+                "Today's field decision",
+                "Thermal layer not found for this data source. Add pasture_heat_forecast_sample.csv to enable heat-refuge guidance.",
+                "Capa térmica no disponible para esta fuente de datos.",
+                tone="watch",
+            ),
+            unsafe_allow_html=True,
+        )
+
+    st.markdown(theme.section("Coolest paddocks right now", "65% map · 35% ranking"), unsafe_allow_html=True)
+    map_col, rank_col = st.columns([0.65, 0.35])
+    with map_col:
+        if thermal is not None:
+            fig = polygon_map(
+                thermal.paddocks,
+                "thermal_comfort_score",
+                "Thermal comfort (0–100) · cyan = cooler",
+                colorscale=theme.COMFORT_SCALE,
+                hover_data={"thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"},
+            )
+            if fig is not None:
+                chart(fig)
+    with rank_col:
+        if thermal is not None:
+            top = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).head(5)
+            chart(ranked_bar(top, "paddock_id", "thermal_comfort_score", "Top coolest", suffix="/100", color_scale=theme.COMFORT_SCALE))
+
+    with st.expander("Coverage & data quality audit"):
+        coverage = pd.DataFrame(
+            [
+                {"Pillar": "Biofertilizer Trial & ROI", "Coverage": trial.coverage_badge.format_badge()},
+                {"Pillar": "Pasture & Livestock", "Coverage": pasture.coverage_badge.format_badge()},
+                {"Pillar": "Herd thermal comfort", "Coverage": thermal.badges["score"].format_badge() if thermal else "unavailable"},
+                {"Pillar": "Tree & Orchard", "Coverage": orchard.coverage_badge.format_badge()},
+                {"Pillar": "Drone & VRT", "Coverage": "[DEMO] Synthetic rasters · real flight data required"},
+            ]
+        )
+        st.dataframe(coverage, hide_index=True)
+        st.caption("Optical metrics only use scenes with ≥95% cloud-free pixels; partial coverage is never extrapolated.")
+
+
+def view_bioinput(data_dir: Path) -> None:
     try:
         bundle, roi = load_trial(str(data_dir))
     except FileNotFoundError as exc:
         st.error(f"Trial data not found: {exc}")
         return
 
-    render_badge(bundle.coverage_badge)
-
-    c1, c2 = st.columns([1, 2])
-    bio_cost = c1.number_input(
-        "Bio-input cost (USD/ha)", min_value=0.0, value=float(roi.bio_input_cost_usd_ha), step=1.0
-    )
-    crop_price = c2.number_input(
-        "Crop price override (USD/ton)", min_value=0.0, value=0.0, step=5.0,
-        help="Leave 0 to use the crop-specific price in the trial protocol.",
-    )
+    with st.expander("Adjust economics (optional)"):
+        c1, c2 = st.columns(2)
+        bio_cost = c1.number_input("Bio-input cost (USD/ha)", min_value=0.0, value=float(roi.bio_input_cost_usd_ha), step=1.0)
+        crop_price = c2.number_input("Crop price override (USD/ton, 0 = protocol)", min_value=0.0, value=0.0, step=5.0)
     roi = rc.evaluate_trial_roi(
         bundle,
         override_bio_cost_usd_ha=bio_cost,
         override_crop_price_usd_ton=crop_price if crop_price > 0 else None,
     )
 
-    cols = st.columns(5)
-    kpi_card(cols[0], "Synthetic NPK offset", fmt(roi.synthetic_npk_offset_pct, 1, suffix="%"),
-             "Percent reduction in synthetic N + P2O5 + K2O versus the baseline protocol.")
-    kpi_card(cols[1], "Fertilizer savings", fmt(roi.fertilizer_cost_savings_usd_ha, 2, "$", " /ha"))
-    kpi_card(cols[2], "Yield lift", fmt(roi.mean_yield_delta_pct, 1, suffix="%"))
-    kpi_card(cols[3], "Net margin delta", fmt(roi.net_margin_delta_usd_ha, 2, "$", " /ha"))
-    kpi_card(cols[4], "Bio-input ROI", fmt(roi.bio_input_roi_pct, 0, suffix="%"))
-
-    st.markdown(
-        f"**Stress resilience:** `{roi.stress_resilience_rating}` · "
-        f"heat days ≥32 °C: **{bundle.stress_context.get('heat_stress_days_gte_32c', 'n/a')}** · "
-        f"max dry spell: **{bundle.stress_context.get('max_dry_spell_days', 'n/a')} days** · "
-        f"seasonal precipitation: **{bundle.stress_context.get('seasonal_precip_mm', 'n/a')} mm**."
+    theme.render_kpis(
+        [
+            {"label": "Synthetic NPK saved", "value": f"{roi.synthetic_npk_offset_pct:.1f}%", "delta": f"{roi.synthetic_npk_offset_kg_ha:.0f} kg/ha", "tone": "up", "spanish": "Fertilizante sintético ahorrado"},
+            {"label": "Fertilizer savings", "value": f"${roi.fertilizer_cost_savings_usd_ha:,.0f}/ha", "delta": "input cost avoided", "tone": "up", "spanish": "Ahorro en fertilizante"},
+            {"label": "Yield lift", "value": f"{roi.mean_yield_delta_pct:.1f}%", "delta": f"{roi.mean_yield_delta_ton_ha:+.2f} t/ha", "tone": "up", "spanish": "Aumento de rendimiento"},
+            {"label": "Net margin", "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha", "delta": f"ROI {roi.bio_input_roi_pct:.0f}%", "tone": "up", "spanish": "Margen neto por hectárea"},
+        ]
     )
 
-    left, right = st.columns([1.15, 1])
-    with left:
-        zones = bundle.zones_gdf if not bundle.zones_gdf.empty else None
-        fig = polygon_map(bundle.zones_gdf, "yield_ton_ha", "zone_id", "YlOrRd") if zones is not None else None
+    best = roi.replicate_economics.sort_values("net_margin_delta_usd_ha", ascending=False).iloc[0]
+    st.markdown(
+        theme.banner(
+            "Today's field decision",
+            f"Keep the InnovaTech Bio protocol: every matched replicate pays back. The strongest response is "
+            f"<strong>{best['crop']}</strong> at <strong>+${best['net_margin_delta_usd_ha']:,.0f}/ha</strong> "
+            f"(NPK −{roi.synthetic_npk_offset_pct:.1f}%, yield +{best['delta_yield_pct']:.1f}%). "
+            f"Stress resilience: {roi.stress_resilience_rating.replace('_', ' ').lower()}.",
+            "Mantenga el protocolo: cada repetición genera margen positivo.",
+            tone="cool",
+        ),
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(theme.section("Trial zones", "65% map · 35% net margin ranking"), unsafe_allow_html=True)
+    map_col, rank_col = st.columns([0.65, 0.35])
+    with map_col:
+        fig = polygon_map(
+            bundle.zones_gdf,
+            "yield_ton_ha",
+            "Trial yield (t/ha)",
+            colorscale=theme.YIELD_SCALE,
+            hover_data={"yield_ton_ha": ":.2f", "treatment": True, "crop": True, "replicate": True},
+        )
         if fig is not None:
-            fig.update_layout(title="Trial zones · yield (t/ha)")
-            st.plotly_chart(fig, width="stretch")
+            chart(fig)
         else:
             st.info("No spatial boundaries matched the trial zones.")
-    with right:
-        scenes = bundle.scenes_accepted
-        if not scenes.empty:
-            fig = px.line(
-                scenes.sort_values("doy"),
-                x="doy",
-                y="ndvi",
-                color="zone_id",
-                markers=True,
-                labels={"doy": "Day of year", "ndvi": "NDVI"},
-                title="Cloud-screened NDVI storylines (≥95% cloud-free)",
-            )
-            fig.update_layout(height=330, legend_title_text="")
-            st.plotly_chart(fig, width="stretch")
-            fig2 = px.line(
-                scenes.sort_values("doy"),
-                x="doy",
-                y="ndre",
-                color="zone_id",
-                markers=True,
-                labels={"doy": "Day of year", "ndre": "NDRE"},
-                title="NDRE chlorophyll / nitrogen proxy",
-            )
-            fig2.update_layout(height=330, legend_title_text="")
-            st.plotly_chart(fig2, width="stretch")
+    with rank_col:
+        chart(ranked_bar(roi.replicate_economics, "treated_zone_id", "net_margin_delta_usd_ha", "Net margin by replicate", suffix=" USD/ha", color_scale=theme.COMFORT_SCALE))
 
-    st.markdown("#### Replicate economics")
-    st.dataframe(roi.replicate_economics, hide_index=True)
-
-    with st.expander("All trial zones · AUC and yield"):
+    with st.expander("Replicate economics audit"):
+        st.dataframe(roi.replicate_economics, hide_index=True)
+    with st.expander("Zone AUC & yield detail"):
         st.dataframe(bundle.zones_df, hide_index=True)
-    with st.expander("Rejected optical scenes (cloud gate)"):
-        if bundle.scenes_rejected.empty:
-            st.success("No scenes were rejected.")
-        else:
-            st.dataframe(bundle.scenes_rejected, hide_index=True)
-
-    st.download_button(
-        "Download trial metrics (CSV)",
-        data=bundle.zones_df.to_csv(index=False).encode("utf-8"),
-        file_name="innovatech_bio_trial_metrics.csv",
-        mime="text/csv",
-    )
-    st.download_button(
-        "Download ROI summary (JSON)",
-        data=json.dumps(roi.to_dict(), indent=2).encode("utf-8"),
-        file_name="innovatech_bio_roi_summary.json",
-        mime="application/json",
-    )
+    with st.expander("Rejected optical scenes (≥95% cloud gate)"):
+        st.dataframe(bundle.scenes_rejected, hide_index=True) if not bundle.scenes_rejected.empty else st.success("No scenes rejected.")
+    with st.expander("Downloads"):
+        st.download_button("Trial metrics (CSV)", bundle.zones_df.to_csv(index=False).encode(), "innovatech_bio_trial_metrics.csv", "text/csv")
+        st.download_button("ROI summary (JSON)", json.dumps(roi.to_dict(), indent=2).encode(), "innovatech_bio_roi_summary.json", "application/json")
 
 
-def view_pasture(data_dir: Path, thermal: Any | None = None) -> None:
-    st.subheader("Pillar 2 · Livestock & Pasture Management (Potreros)")
-    st.caption(
-        "Rotational grazing paddocks across Brachiaria, Panicum, Cynodon, and Lolium. "
-        "Estimates forage dry matter, post-grazing recovery, and UGG/ha stocking alerts."
-    )
-    try:
-        bundle = load_pasture(str(data_dir))
-    except FileNotFoundError as exc:
-        st.error(f"Pasture data not found: {exc}")
-        return
-
-    render_badge(bundle.coverage_badge)
-    summary = bundle.paddocks_summary
+def view_pasture(data_dir: Path, pasture: Any, thermal: Any | None) -> None:
+    summary = pasture.paddocks_summary
     if summary.empty:
         st.warning("No paddocks passed the scene gate.")
         return
 
-    cols = st.columns(5)
-    kpi_card(cols[0], "Paddocks monitored", f"{len(summary)}")
-    kpi_card(cols[1], "Mean total DM", fmt(summary["total_dm_kg_ha"].mean(), 0, suffix=" kg/ha"))
-    kpi_card(cols[2], "Mean carrying capacity", fmt(summary["carrying_capacity_ugg_ha"].mean(), 1, suffix=" UGG/ha"))
-    kpi_card(cols[3], "Ready for rotation", f"{int((summary['rotation_status'] == 'READY_FOR_ROTATION').sum())}")
-    kpi_card(cols[4], "Overgrazed", f"{int((summary['rotation_status'] == 'OVERGRAZED').sum())}")
+    ready = int((summary["rotation_status"] == "READY_FOR_ROTATION").sum())
+    over = int((summary["rotation_status"] == "OVERGRAZED").sum())
+    coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
 
-    if thermal is not None:
-        level_colors = {
-            "COMFORT": PALETTE["green"],
-            "MILD_STRESS": PALETTE["amber"],
-            "MODERATE_STRESS": "#d97706",
-            "SEVERE_STRESS": PALETTE["red"],
-        }
+    theme.render_kpis(
+        [
+            {
+                "label": "Herd heat stress",
+                "value": thermal.current_level.replace("_", " ").title() if thermal else "n/a",
+                "delta": f"THI {thermal.current_thi:.0f} now" if thermal else None,
+                "tone": "down" if thermal and thermal.current_level in ("MODERATE_STRESS", "SEVERE_STRESS") else "neutral",
+                "hint": f"peak {thermal.peak_thi:.0f} in 7 days" if thermal else "",
+                "spanish": "Estrés térmico del ganado",
+            },
+            {
+                "label": "Coolest paddock",
+                "value": str(coolest["paddock_id"]) if coolest is not None else "n/a",
+                "delta": f"{coolest['cooling_advantage_c']:+.1f} °C" if coolest is not None else None,
+                "tone": "up",
+                "hint": f"{coolest['thermal_comfort_score']:.0f}/100 comfort" if coolest is not None else "",
+                "spanish": "Potrero más fresco",
+            },
+            {"label": "Ready to graze", "value": f"{ready}/{len(summary)}", "delta": "rotation-ready", "tone": "up", "spanish": "Listos para pastoreo"},
+            {"label": "Overgrazed", "value": str(over), "delta": "rest required" if over else "none", "tone": "down" if over else "neutral", "spanish": "Sobre-pastoreados"},
+        ]
+    )
+
+    if thermal is not None and thermal.heat_wave and not thermal.refuges.empty:
+        top = thermal.refuges.iloc[0]
         st.markdown(
-            f"""
-<div style="border-left:6px solid {level_colors[thermal.current_level]};
-            background:#ffffff;border-radius:10px;padding:.85rem 1rem;margin:.4rem 0 .8rem 0;
-            box-shadow:0 1px 3px rgba(16,36,28,.08)">
-  <strong>Herd heat stress now: {thermal.current_level.replace('_', ' ').title()}</strong><br/>
-  <span class="note">Current THI <strong>{thermal.current_thi:.1f}</strong> ·
-  peak <strong>{thermal.peak_thi:.1f} ({thermal.peak_level.replace('_', ' ').title()})</strong> ·
-  <strong>{thermal.heat_stress_days}</strong> of {len(thermal.forecast)} forecast days at THI ≥ 72.</span>
-</div>
-""",
+            theme.banner(
+                "Today's field decision",
+                f"Open <strong>{top['paddock_id']}</strong> first: comfort <strong>{top['thermal_comfort_score']:.0f}/100</strong>, "
+                f"about <strong>{top['cooling_advantage_c']:+.1f} °C</strong> versus the ranch mean, "
+                f"{top['grazeable_dm_kg_ha']:,.0f} kg DM/ha grazeable. Peak THI reaches {thermal.peak_thi:.0f} "
+                f"({thermal.peak_level.replace('_', ' ').lower()}).",
+                "Abra primero el potrero más fresco; el pico de THI llega en los próximos días.",
+                tone="critical" if thermal.peak_level == "SEVERE_STRESS" else "watch",
+            ),
+            unsafe_allow_html=True,
+        )
+    elif thermal is not None:
+        st.markdown(
+            theme.banner(
+                "Today's field decision",
+                "No THI ≥ 72 in the 7-day forecast. Follow the normal rest period and re-check the strip tomorrow.",
+                "Sin estrés térmico previsto; mantenga el descanso normal.",
+                tone="info",
+            ),
             unsafe_allow_html=True,
         )
 
-        badge_cols = st.columns(3)
-        for column, key in zip(badge_cols, ("shade_chm", "lst", "score")):
-            with column:
-                render_badge(thermal.badges[key])
+    st.markdown(theme.section("Paddock canvas", "switch layer · 65% map · 35% ranking"), unsafe_allow_html=True)
+    layer = st.segmented_control(
+        "Map layer",
+        options=["Thermal Comfort 0–100", "Tree Shade %", "Pasture Moisture NDMI", "Grazeable Biomass"],
+        default="Thermal Comfort 0–100",
+        label_visibility="collapsed",
+    )
+    if thermal is None:
+        layer = "Grazeable Biomass"
 
-        st.markdown("#### 7-day THI forecast")
+    field_specs = {
+        "Thermal Comfort 0–100": ("thermal_comfort_score", theme.COMFORT_SCALE, "Comfort 0–100", "/100"),
+        "Tree Shade %": ("shade_pct", theme.SHADE_SCALE, "Tree shade %", "%"),
+        "Pasture Moisture NDMI": ("latest_ndmi", theme.MOISTURE_SCALE, "NDMI moisture", ""),
+        "Grazeable Biomass": ("grazeable_dm_kg_ha", theme.BIOMASS_SCALE, "Grazeable DM", " kg/ha"),
+    }
+    value_col, scale, label, suffix = field_specs[layer]
+
+    map_col, rank_col = st.columns([0.65, 0.35])
+    with map_col:
+        gdf = thermal.paddocks if thermal is not None else pasture.paddocks_gdf
+        if value_col in gdf.columns:
+            fig = polygon_map(
+                gdf,
+                value_col,
+                f"{label} · cyan/emerald = cooler",
+                colorscale=scale,
+                hover_data={value_col: ":.2f", "rotation_status": True, "treatment": True},
+            )
+            if fig is not None:
+                chart(fig)
+        else:
+            st.info(f"No {label} layer for this data source.")
+    with rank_col:
+        if value_col in (thermal.paddocks.columns if thermal is not None else pasture.paddocks_gdf.columns):
+            gdf = thermal.paddocks if thermal is not None else pasture.paddocks_gdf
+            ranked = gdf.dropna(subset=[value_col]).sort_values(value_col, ascending=False).head(6)
+            chart(ranked_bar(ranked, "paddock_id", value_col, f"Top {label}", suffix=suffix, color_scale=scale, decimals=0 if suffix in ("%", "/100") else 1))
+
+    if thermal is not None:
+        st.markdown(theme.section("7-day heat stress forecast", "THI 72 / 79 / 89 thresholds"), unsafe_allow_html=True)
         forecast = thermal.forecast.copy()
         fig = go.Figure()
         fig.add_trace(
@@ -405,345 +581,249 @@ def view_pasture(data_dir: Path, thermal: Any | None = None) -> None:
                 x=forecast["date"],
                 y=forecast["thi"],
                 mode="lines+markers",
-                line=dict(color=PALETTE["green"], width=3),
+                line=dict(color=theme.PALETTE["emerald"], width=3),
                 marker=dict(
                     size=10,
-                    color=[level_colors[level] for level in forecast["thi_level"]],
-                    line=dict(color="#ffffff", width=1),
+                    color=[theme.SEVERITY_COLORS[level] for level in forecast["thi_level"]],
+                    line=dict(color="#0B1117", width=1),
                 ),
                 hovertemplate="%{x}<br>THI %{y:.1f}<extra></extra>",
             )
         )
-        for threshold, label, color in (
-            (thm.THI_COMFORT, "THI 72 · mild", PALETTE["amber"]),
-            (thm.THI_MODERATE, "THI 79 · moderate", "#d97706"),
-            (thm.THI_SEVERE, "THI 89 · severe", PALETTE["red"]),
+        for threshold, text, color in (
+            (thm.THI_COMFORT, "72 mild", theme.PALETTE["amber"]),
+            (thm.THI_MODERATE, "79 moderate", "#F97316"),
+            (thm.THI_SEVERE, "89 severe", theme.PALETTE["coral"]),
         ):
-            fig.add_hline(y=threshold, line_dash="dash", line_color=color, annotation_text=label)
-        fig.update_layout(
-            height=320,
-            yaxis_title="THI",
-            xaxis_title="",
-            margin=dict(l=10, r=10, t=10, b=10),
-        )
-        st.plotly_chart(fig, width="stretch")
+            fig.add_hline(y=threshold, line_dash="dash", line_color=color, annotation_text=text, annotation_font_color=color)
+        fig.update_layout(title="Daily peak THI", yaxis_title="THI", xaxis_title="")
+        theme.apply_layout(fig, height=300)
+        chart(fig)
 
-        st.markdown("#### Paddock cooling map & ranking")
-        cooling = thermal.paddocks.copy()
-        cents = centroids_4326(cooling)
-        cooling["_lat"] = cents.y.to_numpy()
-        cooling["_lon"] = cents.x.to_numpy()
-        cooling["_size"] = pd.to_numeric(cooling["shade_pct"], errors="coerce").fillna(0.0) + 6.0
-
-        map_col, table_col = st.columns([1.05, 1])
-        with map_col:
-            hover_cols = {
-                "thermal_comfort_score": ":.1f",
-                "shade_pct": ":.0f",
-                "latest_ndmi": ":.2f",
-                "twi_p95": ":.1f",
-                "lst_delta_c": ":.2f",
-                "cooling_advantage_c": ":.2f",
-                "rotation_status": True,
-            }
-            fig = px.scatter_map(
-                cooling,
-                lat="_lat",
-                lon="_lon",
-                color="thermal_comfort_score",
-                color_continuous_scale="RdYlGn",
-                range_color=(0, 100),
-                size="_size",
-                size_max=26,
-                hover_name="paddock_id",
-                hover_data=hover_cols,
-                map_style="open-street-map",
-                zoom=13,
-                height=430,
-                labels={"thermal_comfort_score": "Comfort score"},
-            )
-            fig.update_layout(title="Thermal Comfort Score (0–100)")
-            st.plotly_chart(fig, width="stretch")
-        with table_col:
-            ranking = thermal.paddocks.copy()
-            ranking = ranking.sort_values("thermal_comfort_score", ascending=False)
-            ranking_view = pd.DataFrame(
-                {
-                    "Paddock": ranking["paddock_id"],
-                    "Score": ranking["thermal_comfort_score"],
-                    "Shade %": pd.to_numeric(ranking["shade_pct"], errors="coerce").round(0),
-                    "NDMI": pd.to_numeric(ranking["latest_ndmi"], errors="coerce").round(2),
-                    "TWI P95": pd.to_numeric(ranking["twi_p95"], errors="coerce").round(1),
-                    "ΔLST °C": ranking["lst_delta_c"],
-                    "Cooling °C": ranking["cooling_advantage_c"],
-                    "Status": ranking["rotation_status"],
-                }
-            )
-            st.dataframe(ranking_view, hide_index=True)
-            st.caption("Cooling advantage is a screening estimate vs. ranch-mean comfort (4 °C span).")
-
-        st.markdown("#### Heat-refuge rotation callout")
-        if thermal.heat_wave and not thermal.refuges.empty:
-            refuge_lines = " · ".join(
-                f"**{row['paddock_id']}** ({row['thermal_comfort_score']:.1f}, "
-                f"{row['cooling_advantage_c']:+.2f} °C, {row['rotation_priority'].lower()})"
-                for _, row in thermal.refuges.iterrows()
-            )
-            st.warning(
-                f"Heat wave forecast (peak THI {thermal.peak_thi:.1f}). "
-                f"Move the herd toward the coolest eligible paddocks: {refuge_lines}.",
-                icon="🌡️",
-            )
-        elif thermal.heat_wave:
-            st.warning("Heat wave forecast, but no paddock has grazeable forage. Open a rested paddock.")
-        else:
-            st.success("No heat wave (THI ≥ 72) in the 7-day forecast. Standard rotation applies.")
-
-        if not thermal.treatment_comparison.empty:
-            st.markdown("##### Microclimate: InnovaTech Bio inoculated vs. untreated")
+    with st.expander("Paddock audit table"):
+        st.dataframe(summary, hide_index=True)
+    with st.expander("Inoculated vs. untreated (forage)"):
+        st.dataframe(pasture.treatment_comparison, hide_index=True)
+    if thermal is not None:
+        with st.expander("Thermal audit table"):
+            cols = ["paddock_id", "treatment", "shade_pct", "twi_p95", "lst_c", "latest_ndmi", "thermal_comfort_score", "cooling_advantage_c", "missing_layers", "rotation_status"]
+            st.dataframe(thermal.paddocks[[c for c in cols if c in thermal.paddocks.columns]], hide_index=True)
+        with st.expander("Inoculated vs. untreated (microclimate)"):
             st.dataframe(thermal.treatment_comparison, hide_index=True)
-            st.caption(
-                "Inoculated paddocks typically retain higher NDMI/vigor and score cooler; "
-                "shade and TWI are site properties, not product effects."
-            )
-    else:
-        st.info("No pasture_heat_forecast_sample.csv found for this data source; thermal view skipped.")
-
-    status_colors = {"READY_FOR_ROTATION": PALETTE["green"], "RECOVERING": PALETTE["amber"], "OVERGRAZED": PALETTE["red"]}
-    left, right = st.columns([1, 1])
-    with left:
-        gdf = bundle.paddocks_gdf.dropna(subset=["rotation_status"])
-        if not gdf.empty:
-            fig = point_map(gdf, "rotation_status", status_colors, "paddock_id")
-            fig.update_traces(marker=dict(size=16))
-            fig.update_layout(title="Paddock rotation status")
-            st.plotly_chart(fig, width="stretch")
-    with right:
-        fig = px.bar(
-            summary.sort_values("total_dm_kg_ha"),
-            x="total_dm_kg_ha",
-            y="paddock_id",
-            color="rotation_status",
-            color_discrete_map=status_colors,
-            orientation="h",
-            labels={"total_dm_kg_ha": "Total dry matter (kg DM/ha)", "paddock_id": ""},
-            title="Forage availability vs. entry threshold",
-        )
-        fig.add_vline(x=float(summary["entry_threshold_dm_kg_ha"].mean()), line_dash="dash", line_color=PALETTE["muted"])
-        fig.update_layout(height=380)
-        st.plotly_chart(fig, width="stretch")
-
-    ts = bundle.timeseries_accepted.copy()
-    if not ts.empty:
-        ts["date_dt"] = pd.to_datetime(ts["date"])
-        metric = st.radio("Time-series index", ["ndvi", "evi", "ndmi"], horizontal=True)
-        fig = px.line(
-            ts.sort_values("date_dt"),
-            x="date_dt",
-            y=metric,
-            color="paddock_id",
-            markers=True,
-            labels={"date_dt": "Date", metric: metric.upper()},
-            title=f"Cloud-screened {metric.upper()} by paddock",
-        )
-        fig.update_layout(height=380)
-        st.plotly_chart(fig, width="stretch")
-
-    st.markdown("#### Paddock summary")
-    st.dataframe(summary, hide_index=True)
-
-    st.markdown("#### InnovaTech Bio inoculated vs. untreated")
-    st.dataframe(bundle.treatment_comparison, hide_index=True)
-
-    st.download_button(
-        "Download paddock summary (CSV)",
-        data=summary.to_csv(index=False).encode("utf-8"),
-        file_name="innovatech_bio_pasture_summary.csv",
-        mime="text/csv",
-    )
+    with st.expander("Rejected optical scenes"):
+        st.dataframe(pasture.timeseries_rejected, hide_index=True)
+    with st.expander("Downloads"):
+        st.download_button("Paddock summary (CSV)", summary.to_csv(index=False).encode(), "innovatech_bio_pasture_summary.csv", "text/csv")
+        if thermal is not None:
+            st.download_button("Thermal comfort (CSV)", thermal.paddocks.drop(columns=["geometry"], errors="ignore").to_csv(index=False).encode(), "innovatech_bio_thermal_comfort.csv", "text/csv")
 
 
 def view_orchard(data_dir: Path) -> None:
-    st.subheader("Pillar 3 · Tree & Orchard Early-Warning Alerts")
-    st.caption(
-        "Sub-parcel and individual tree-crown anomaly detection using NDVI, NDRE, NDWI, and NDMI "
-        "Z-scores and sudden dips, with georeferenced LOW / WATCH / CRITICAL pins."
-    )
     try:
         bundle = load_orchard(str(data_dir))
     except FileNotFoundError as exc:
         st.error(f"Orchard data not found: {exc}")
         return
 
-    render_badge(bundle.coverage_badge)
     alerts = bundle.alerts_df
+    critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
+    watch = int((alerts["severity"] == "WATCH").sum()) if not alerts.empty else 0
+    lowest = alerts.sort_values("z_ndre").iloc[0] if not alerts.empty else None
 
-    cols = st.columns(4)
-    kpi_card(cols[0], "Monitored units", f"{len(bundle.unit_diagnostics)}")
-    kpi_card(cols[1], "Critical alerts", f"{int((alerts['severity'] == 'CRITICAL').sum()) if not alerts.empty else 0}")
-    kpi_card(cols[2], "Watch alerts", f"{int((alerts['severity'] == 'WATCH').sum()) if not alerts.empty else 0}")
-    kpi_card(cols[3], "Low alerts", f"{int((alerts['severity'] == 'LOW').sum()) if not alerts.empty else 0}")
+    theme.render_kpis(
+        [
+            {"label": "Critical alerts", "value": str(critical), "delta": "scout < 48 h" if critical else "none", "tone": "down" if critical else "neutral", "spanish": "Alertas críticas"},
+            {"label": "Watch alerts", "value": str(watch), "delta": "scout < 7 days" if watch else "none", "tone": "neutral", "spanish": "En observación"},
+            {"label": "Units monitored", "value": str(len(bundle.unit_diagnostics)), "delta": "blocks + crowns", "tone": "neutral", "spanish": "Unidades monitoreadas"},
+            {"label": "Lowest NDRE Z", "value": f"{lowest['z_ndre']:.1f}" if lowest is not None else "n/a", "delta": str(lowest["unit_id"]) if lowest is not None else None, "tone": "down" if lowest is not None else "neutral", "spanish": "Z de NDRE más bajo"},
+        ]
+    )
 
-    if not alerts.empty:
-        severity_colors = {"CRITICAL": PALETTE["red"], "WATCH": PALETTE["amber"], "LOW": PALETTE["blue"]}
-        pins = gpd.GeoDataFrame(
-            alerts,
-            geometry=gpd.points_from_xy(alerts["lon"], alerts["lat"]),
-            crs="EPSG:4326",
+    if critical and lowest is not None:
+        st.markdown(
+            theme.banner(
+                "Today's field decision",
+                f"Scout <strong>{lowest['unit_id']}</strong> within 48 hours. NDRE is {lowest['z_ndre']:.1f} standard "
+                f"deviations below its own baseline and NDWI is {lowest['ndwi']:.2f}; confirm the water/root driver, "
+                "then apply a targeted soil consortium plus foliar biostimulant.",
+                "Inspeccione la unidad crítica en 48 horas y confirme la causa antes de intervenir.",
+                tone="critical",
+            ),
+            unsafe_allow_html=True,
         )
-        fig = point_map(pins, "severity", severity_colors, "unit_id")
-        fig.update_traces(marker=dict(size=18, symbol="diamond"))
-        fig.update_layout(title="Georeferenced early-warning pins")
-        st.plotly_chart(fig, width="stretch")
+    elif watch:
+        st.markdown(
+            theme.banner(
+                "Today's field decision",
+                "Schedule preventive scouting this week for the WATCH units and plan a bio drench before symptoms escalate.",
+                "Programe inspección preventiva esta semana.",
+                tone="watch",
+            ),
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(theme.banner("Today's field decision", "No early-warning alerts. Keep the current monitoring cadence.", "Sin alertas tempranas.", tone="cool"), unsafe_allow_html=True)
 
-        st.markdown("#### Active alerts")
+    st.markdown(theme.section("Early-warning canvas", "65% map · 35% NDRE anomaly ranking"), unsafe_allow_html=True)
+    map_col, rank_col = st.columns([0.65, 0.35])
+    with map_col:
+        if not alerts.empty:
+            pins = gpd.GeoDataFrame(alerts, geometry=gpd.points_from_xy(alerts["lon"], alerts["lat"]), crs="EPSG:4326")
+            fig = point_map(
+                pins,
+                "severity",
+                "Georeferenced alert pins",
+                color_map=theme.SEVERITY_COLORS,
+                hover_data={"z_ndre": ":.2f", "delta_ndre": ":.2f", "ndwi": ":.2f"},
+            )
+            chart(fig)
+        else:
+            st.success("No alerts in the current acquisition window.")
+    with rank_col:
+        if not bundle.unit_diagnostics.empty:
+            diagnostics = bundle.unit_diagnostics.copy()
+            chart(ranked_bar(diagnostics.sort_values("z_ndre").head(8), "unit_id", "z_ndre", "Lowest NDRE Z-score", suffix=" Z", color_scale=theme.COMFORT_SCALE))
+    if not alerts.empty:
+        st.markdown(theme.section("Active alerts", "click an expander for the full audit"), unsafe_allow_html=True)
         st.dataframe(
-            alerts[["unit_id", "unit_type", "crop_variety", "severity", "primary_trigger", "z_ndre", "delta_ndre", "ndwi", "canopy_thinning_pct", "recommended_intervention"]],
+            alerts[["unit_id", "unit_type", "crop_variety", "severity", "primary_trigger", "z_ndre", "delta_ndre", "canopy_thinning_pct", "recommended_intervention"]],
             hide_index=True,
         )
 
-        cs1, cs2 = st.columns(2)
-        cs1.download_button(
-            "Download alerts (GeoJSON)",
-            data=json.dumps(bundle.alerts_geojson(), indent=2).encode("utf-8"),
-            file_name="innovatech_bio_orchard_alerts.geojson",
-            mime="application/geo+json",
-        )
-        cs2.download_button(
-            "Download alerts (CSV)",
-            data=alerts.to_csv(index=False).encode("utf-8"),
-            file_name="innovatech_bio_orchard_alerts.csv",
-            mime="text/csv",
-        )
-    else:
-        st.success("No early-warning alerts in the current acquisition window.")
-
-    ts = bundle.accepted_timeseries.copy()
-    if not ts.empty:
-        units = sorted(ts["unit_id"].unique())
-        selected = st.multiselect("Units to plot", units, default=units[:4])
-        subset = ts[ts["unit_id"].isin(selected)].copy()
-        subset["date_dt"] = pd.to_datetime(subset["date"])
-        fig = px.line(
-            subset.sort_values("date_dt"),
-            x="date_dt",
-            y="ndre",
-            color="unit_id",
-            markers=True,
-            labels={"date_dt": "Date", "ndre": "NDRE"},
-            title="NDRE trajectories (selected units)",
-        )
-        fig.update_layout(height=360)
-        st.plotly_chart(fig, width="stretch")
-
-    with st.expander("Unit diagnostics"):
+    with st.expander("Unit diagnostics (all units, including NONE)"):
         st.dataframe(bundle.unit_diagnostics, hide_index=True)
-    with st.expander("Rejected optical scenes (cloud gate)"):
+    with st.expander("Rejected optical scenes (≥95% cloud gate)"):
         st.dataframe(bundle.rejected_timeseries, hide_index=True)
+    with st.expander("Downloads"):
+        if not alerts.empty:
+            st.download_button("Alerts (GeoJSON)", json.dumps(bundle.alerts_geojson(), indent=2).encode(), "innovatech_bio_orchard_alerts.geojson", "application/geo+json")
+            st.download_button("Alerts (CSV)", alerts.to_csv(index=False).encode(), "innovatech_bio_orchard_alerts.csv", "text/csv")
 
 
 def view_drone() -> None:
-    st.subheader("Pillar 4 · Drone Imagery & VRT Prescription Pipeline")
-    st.caption(
-        "CHM = DSM − DTM, stand/gap detection, Topographic Wetness Index (TWI), K-means management "
-        "zones (k = 3–5), and GeoPackage / Shapefile / ISO-XML prescriptions."
-    )
     demo = load_drone_demo()
     stack = demo["stack"]
     topo = demo["topo"]
+    metrics = topo.metrics
+
+    k = st.segmented_control("Zones (k)", options=[3, 4, 5], default=3, label_visibility="collapsed")
+    k = int(k or 3)
+    prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
+    zones = prescription.zones_gdf
+    high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
+
+    theme.render_kpis(
+        [
+            {"label": "Stands detected", "value": f"{metrics['stand_count']}", "delta": "canopy objects", "tone": "neutral", "spanish": "Estratos detectados"},
+            {"label": "Canopy gap", "value": f"{metrics['gap_fraction_pct']:.0f}%", "delta": "field area", "tone": "down" if metrics["gap_fraction_pct"] > 30 else "up", "spanish": "Brecha de dosel"},
+            {"label": "Mean canopy height", "value": f"{metrics['mean_canopy_height_m']:.1f} m", "delta": "CHM = DSM − DTM", "tone": "neutral", "spanish": "Altura media del dosel"},
+            {"label": "Mean TWI", "value": f"{metrics['mean_twi']:.1f}", "delta": "wetness index", "tone": "neutral", "spanish": "Índice de humedad topográfica"},
+        ]
+    )
+
     st.markdown(
-        f"<span class='badge'>Demo raster · {stack.crs} · {stack.resolution_m[0]:.2f} m pixels</span>"
-        "<span class='badge warn'>Synthetic demo rasters — replace with real flight data via the runtime contract</span>",
+        theme.banner(
+            "Today's field decision",
+            f"Apply the highest biological rate (<strong>{high_zone['rate_l_ha']:.0f} L/ha</strong>) to "
+            f"<strong>{high_zone['zone_id']}</strong> ({high_zone['area_ha']:.2f} ha, vigor {high_zone['vigor_idx']:.2f}). "
+            "Lower-vigor zones respond most; keep the maintenance rate on the healthiest zone.",
+            "Aplique la dosis más alta en la zona de menor vigor; mantenga la dosis de mantenimiento en la mejor zona.",
+            tone="info",
+        ),
         unsafe_allow_html=True,
     )
 
-    metrics = topo.metrics
-    cols = st.columns(5)
-    kpi_card(cols[0], "Stands detected", f"{metrics['stand_count']}")
-    kpi_card(cols[1], "Gap fraction", fmt(metrics["gap_fraction_pct"], 1, suffix="%"))
-    kpi_card(cols[2], "Mean canopy height", fmt(metrics["mean_canopy_height_m"], 2, suffix=" m"))
-    kpi_card(cols[3], "Mean slope", fmt(metrics["mean_slope_deg"], 2, suffix="°"))
-    kpi_card(cols[4], "Mean TWI", fmt(metrics["mean_twi"], 2))
-
-    left, mid, right = st.columns(3)
-    for column, (name, array, colorscale, title) in zip(
-        (left, mid, right),
-        (
-            ("chm", topo.chm, "Greens", "Canopy Height Model (m)"),
-            ("ndvi", stack.arrays["ndvi"], "RdYlGn", "NDVI"),
-            ("twi", topo.twi, "Blues", "Topographic Wetness Index"),
-        ),
-    ):
-        fig = px.imshow(np.asarray(array), color_continuous_scale=colorscale, origin="upper", title=title)
-        fig.update_layout(height=320, coloraxis_showscale=True, margin=dict(l=10, r=10, t=40, b=10))
-        column.plotly_chart(fig, width="stretch")
-
-    st.markdown("#### Management zones & prescription")
-    k = st.radio("Number of zones (k)", [3, 4, 5], horizontal=True, index=0)
-    prescription = vp.build_vrt_prescription(stack, topo, k=int(k), export_formats=("csv",))
-    st.dataframe(prescription.zones_gdf.drop(columns=["geometry"], errors="ignore"), hide_index=True)
-
-    zone_fig = polygon_map(prescription.zones_gdf, "rate_l_ha", "zone_id", "YlOrBr")
-    if zone_fig is not None:
-        zone_fig.update_layout(title="VRT prescription · application rate (L/ha)")
-        st.plotly_chart(zone_fig, width="stretch")
-
-    out_dir = Path(demo["workdir"]) / "exports"
-    exported = vp.build_vrt_prescription(
-        stack, topo, k=int(k), output_dir=out_dir, export_formats=("gpkg", "shp", "isoxml", "csv")
-    ).export_paths
-
-    dl1, dl2, dl3, dl4 = st.columns(4)
-    dl1.download_button(
-        "Download GeoPackage",
-        data=exported["gpkg"].read_bytes(),
-        file_name="innovatech_bio_vrt.gpkg",
-        mime="application/geopackage+sqlite3",
+    st.markdown(theme.section("Drone canvas", "switch layer · 65% map · 35% zone ranking"), unsafe_allow_html=True)
+    layer = st.segmented_control(
+        "Drone layer",
+        options=["Canopy Height", "NDVI", "TWI", "Prescription Rate"],
+        default="Canopy Height",
+        label_visibility="collapsed",
     )
-    shp_buffer = io.BytesIO()
-    with zipfile.ZipFile(shp_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for suffix in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
-            part = exported["shp"].with_suffix(suffix)
-            if part.exists():
-                zf.write(part, arcname=part.name)
-    dl2.download_button(
-        "Download Shapefile (zip)",
-        data=shp_buffer.getvalue(),
-        file_name="innovatech_bio_vrt_shp.zip",
-        mime="application/zip",
-    )
-    dl3.download_button(
-        "Download ISO-XML",
-        data=exported["isoxml"].read_bytes(),
-        file_name="TASKDATA.XML",
-        mime="application/xml",
-    )
-    dl4.download_button(
-        "Download zone summary (CSV)",
-        data=exported["csv"].read_bytes(),
-        file_name="innovatech_bio_vrt_zones.csv",
-        mime="text/csv",
-    )
+    map_col, rank_col = st.columns([0.65, 0.35])
+    with map_col:
+        if layer == "Prescription Rate":
+            fig = polygon_map(
+                zones,
+                "rate_l_ha",
+                "Prescription rate (L/ha)",
+                colorscale=theme.RATE_SCALE,
+                hover_data={"rate_l_ha": ":.1f", "area_ha": ":.2f", "vigor_idx": ":.2f"},
+            )
+            if fig is not None:
+                chart(fig)
+        else:
+            arrays = {
+                "Canopy Height": (topo.chm, theme.SHADE_SCALE, "Canopy height (m)"),
+                "NDVI": (stack.arrays["ndvi"], theme.COMFORT_SCALE, "NDVI"),
+                "TWI": (topo.twi, theme.MOISTURE_SCALE, "Topographic Wetness Index"),
+            }
+            array, scale, title = arrays[layer]
+            fig = px.imshow(np.asarray(array), color_continuous_scale=scale, origin="upper")
+            fig.update_layout(title=title, coloraxis_colorbar=dict(thickness=9, len=0.7, outlinewidth=0))
+            theme.apply_layout(fig, height=430)
+            chart(fig)
+    with rank_col:
+        chart(ranked_bar(zones, "zone_id", "rate_l_ha", f"Zone bio-rate ranking (k={k})", suffix=" L/ha", color_scale=theme.RATE_SCALE, decimals=0))
 
-    st.info(
-        "ISO-XML carries the task, product, and per-zone rate payload. Full ISO 11783-10 geometry "
-        "uses a separate binary polygon format, so the companion GeoPackage/Shapefile is the "
-        "geometry exchange layer."
+    with st.expander("Management zone audit"):
+        st.dataframe(zones.drop(columns=["geometry"], errors="ignore"), hide_index=True)
+    with st.expander("Topography & stand metrics"):
+        st.dataframe(pd.DataFrame([metrics]), hide_index=True)
+    with st.expander("Download VRT prescription (GPKG · SHP · ISO-XML)"):
+        out_dir = Path(demo["workdir"]) / "exports"
+        exported = vp.build_vrt_prescription(stack, topo, k=k, output_dir=out_dir, export_formats=("gpkg", "shp", "isoxml", "csv")).export_paths
+        c1, c2, c3, c4 = st.columns(4)
+        c1.download_button("GeoPackage", exported["gpkg"].read_bytes(), "innovatech_bio_vrt.gpkg", "application/geopackage+sqlite3")
+        shp_buffer = io.BytesIO()
+        with zipfile.ZipFile(shp_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for suffix in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
+                part = exported["shp"].with_suffix(suffix)
+                if part.exists():
+                    zf.write(part, arcname=part.name)
+        c2.download_button("Shapefile (zip)", shp_buffer.getvalue(), "innovatech_bio_vrt_shp.zip", "application/zip")
+        c3.download_button("ISO-XML", exported["isoxml"].read_bytes(), "TASKDATA.XML", "application/xml")
+        c4.download_button("Zone CSV", exported["csv"].read_bytes(), "innovatech_bio_vrt_zones.csv", "text/csv")
+        st.caption(
+            "ISO-XML carries the task, product, and per-zone rates. Geometry is exchanged through the "
+            "GeoPackage/Shapefile because full ISO 11783-10 polygons use a separate binary format."
+        )
+    with st.expander("CRS & raster metadata"):
+        st.json(
+            {
+                "analysis_crs": stack.crs,
+                "storage_crs": "EPSG:4326",
+                "pixel_size_m": [round(v, 3) for v in stack.resolution_m],
+                "grid_shape": list(stack.shape),
+                "valid_field_pixels": int(stack.mask.sum()),
+                "demo_data": "Synthetic rasters generated at runtime",
+            }
+        )
+
+
+def view_report(trial: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None) -> None:
+    alerts = orchard.alerts_df
+    critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
+    theme.render_kpis(
+        [
+            {"label": "Pillars covered", "value": "4/4", "delta": "trial · pasture · orchard · drone", "tone": "up", "spanish": "Pilares cubiertos"},
+            {"label": "Bio net margin", "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha", "delta": f"ROI {roi.bio_input_roi_pct:.0f}%", "tone": "up", "spanish": "Margen neto"},
+            {"label": "Peak herd THI", "value": f"{thermal.peak_thi:.0f}" if thermal else "n/a", "delta": thermal.peak_level.replace("_", " ").title() if thermal else "unavailable", "tone": "down" if thermal else "neutral", "spanish": "THI máximo"},
+            {"label": "Critical orchard alerts", "value": str(critical), "delta": "scout now" if critical else "none", "tone": "down" if critical else "neutral", "spanish": "Alertas críticas"},
+        ]
     )
+    report = build_suite_report(trial, roi, pasture, orchard, thermal)
+    st.download_button("Download grower report (Markdown)", report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
+    with st.container(border=True):
+        st.markdown(report)
 
 
 # ---------------------------------------------------------------------------
 # Suite report
 # ---------------------------------------------------------------------------
-def build_suite_report(
-    trial_bundle: Any,
-    roi: Any,
-    pasture: Any,
-    orchard: Any,
-    thermal: Any | None = None,
-) -> str:
+def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None = None) -> str:
     lines = [
-        "# InnovaTech Bio · Digital Intelligence Suite Report",
+        "# InnovaTech Bio · Precision Intelligence Report",
         "",
         "## Coverage",
         f"- {trial_bundle.coverage_badge.format_badge()}",
@@ -795,8 +875,7 @@ def build_suite_report(
     else:
         for _, row in alerts.iterrows():
             lines.append(
-                f"- {row['severity']} · {row['unit_id']} ({row['primary_trigger']}): "
-                f"{row['recommended_intervention']}"
+                f"- {row['severity']} · {row['unit_id']} ({row['primary_trigger']}): {row['recommended_intervention']}"
             )
     lines.extend(
         [
@@ -804,47 +883,33 @@ def build_suite_report(
             "## Caveats",
             "- Optical metrics only use scenes with ≥95% cloud-free pixels.",
             "- Partial coverage is never extrapolated as a farm-wide average.",
-            "- CSSI/ROI/pasture models are screening diagnostics, not certifications.",
+            "- ROI/pasture/thermal/orchard models are screening diagnostics, not certifications.",
             "- Replace synthetic demo drone rasters with real flight data before operational use.",
             "",
         ]
     )
-    return "\n".join(lines)
+    return "\n".join(lines).replace("\n", "  \n")
 
 
 # ---------------------------------------------------------------------------
-# App shell
+# Header, data source, tabs
 # ---------------------------------------------------------------------------
-st.markdown(CSS, unsafe_allow_html=True)
-
-with st.sidebar:
-    st.markdown("### 🌱 InnovaTech Bio")
-    st.caption("Microbial biofertilizers & biological inoculants · digital intelligence suite")
-    source = st.radio("Data source", ["Bundled fixtures", "Runtime folder"], index=0)
-    runtime_dir = ""
-    if source == "Runtime folder":
-        runtime_dir = st.text_input(
-            "Runtime folder",
-            value=str(FIXTURES),
-            help="Folder containing the same filenames as examples/fixtures/.",
-        )
-    data_dir = resolve_data_dir(source, runtime_dir)
-    st.caption(f"Reading: `{data_dir}`")
-    st.divider()
-    st.caption(
-        "Guardrails: EPSG:4326 storage · local UTM metrics · ≥95% cloud-free scenes · explicit coverage badges."
+head_left, head_mid, head_right = st.columns([0.46, 0.24, 0.30], vertical_alignment="center")
+with head_left:
+    st.markdown(theme.topbar_html(), unsafe_allow_html=True)
+with head_mid:
+    source = st.radio(
+        "Data source",
+        ["Sample Fixtures", "Runtime Data"],
+        horizontal=True,
+        label_visibility="collapsed",
     )
+pill_slot = head_right.empty()
 
-st.markdown(
-    """
-<div class="hero">
-  <h1>InnovaTech Bio · Digital Intelligence Suite</h1>
-  <p>Biofertilizer trials, rotational pastures, orchard early warning, and drone VRT prescriptions
-  in one coverage-aware workspace.</p>
-</div>
-""",
-    unsafe_allow_html=True,
-)
+runtime_dir = str(FIXTURES)
+if source == "Runtime Data":
+    runtime_dir = st.text_input("Runtime folder", value=str(FIXTURES), help="Folder with the same filenames as examples/fixtures/.")
+data_dir = Path(runtime_dir).expanduser().resolve() if source == "Runtime Data" else FIXTURES
 
 try:
     trial_bundle, roi = load_trial(str(data_dir))
@@ -852,90 +917,42 @@ try:
     orchard = load_orchard(str(data_dir))
     thermal = load_thermal(str(data_dir))
 except FileNotFoundError as exc:
-    st.error(f"Could not load fixture data from {data_dir}: {exc}")
+    st.error(f"Could not load data from {data_dir}: {exc}")
     st.stop()
 
-tab_overview, tab_trial, tab_pasture, tab_orchard, tab_drone, tab_report = st.tabs(
-    ["Overview", "Bio-Input ROI", "Pasture & Livestock", "Orchard Alerts", "Drone & VRT", "Suite Report"]
-)
+quality_pills: list[tuple[str, str]] = [
+    ("≥95% cloud-free gate", "emerald"),
+    ("EPSG:4326 storage", "cyan"),
+    (f"Trial {trial_bundle.coverage_badge.covered_units}/{trial_bundle.coverage_badge.total_units}", "emerald" if trial_bundle.coverage_badge.is_complete else "amber"),
+    (f"Pasture {pasture.coverage_badge.covered_units}/{pasture.coverage_badge.total_units}", "emerald" if pasture.coverage_badge.is_complete else "amber"),
+    (f"Orchard {orchard.coverage_badge.covered_units}/{orchard.coverage_badge.total_units}", "emerald" if orchard.coverage_badge.is_complete else "amber"),
+]
+if thermal is not None:
+    quality_pills.append((f"LST {thermal.badges['lst'].covered_units}/{thermal.badges['lst'].total_units}", "amber" if not thermal.badges["lst"].is_complete else "emerald"))
+pill_slot.markdown(pill_html(quality_pills), unsafe_allow_html=True)
 
-with tab_overview:
-    st.subheader("Portfolio overview")
-    st.markdown(
-        "Four operational pillars share strict CRS governance, a ≥95% cloud-free optical gate, "
-        "and coverage badges that never extrapolate partial data."
-    )
-    coverage_rows = pd.DataFrame(
-        [
-            {
-                "Pillar": "Biofertilizer Trial & ROI",
-                "Coverage": trial_bundle.coverage_badge.format_badge(),
-                "Status": trial_bundle.coverage_badge.status_level,
-            },
-            {
-                "Pillar": "Pasture & Livestock (Potreros)",
-                "Coverage": pasture.coverage_badge.format_badge(),
-                "Status": pasture.coverage_badge.status_level,
-            },
-            {
-                "Pillar": "Orchard Early Warning",
-                "Coverage": orchard.coverage_badge.format_badge(),
-                "Status": orchard.coverage_badge.status_level,
-            },
-            {
-                "Pillar": "Drone & VRT",
-                "Coverage": "[DEMO] Synthetic rasters · real flight data required for operations",
-                "Status": "DEMO",
-            },
-        ]
-    )
-    st.dataframe(coverage_rows, hide_index=True)
+with st.sidebar:
+    st.markdown("### 🌱 InnovaTech Bio")
+    st.caption("Microbial biofertilizers & biological inoculants")
+    st.divider()
+    st.markdown("**Workspace**")
+    st.caption("4 pillars · coverage-aware metrics · plain-language decisions.")
+    st.markdown(theme.pill("≥95% cloud gate") + theme.pill("Local UTM metrics", "cyan"), unsafe_allow_html=True)
+    st.divider()
+    st.markdown("**Guardrails**")
+    st.caption("Partial sensor coverage is badged and never extrapolated. Synthetic drone rasters are demo-only.")
 
-    cols = st.columns(5)
-    kpi_card(cols[0], "Trial NPK offset", fmt(roi.synthetic_npk_offset_pct, 1, suffix="%"))
-    kpi_card(cols[1], "Bio-input ROI", fmt(roi.bio_input_roi_pct, 0, suffix="%"))
-    kpi_card(cols[2], "Pasture alerts", f"{int((pasture.paddocks_summary['rotation_status'] == 'OVERGRAZED').sum())}")
-    kpi_card(cols[3], "Orchard alerts", f"{len(orchard.alerts_df)}")
-    kpi_card(
-        cols[4],
-        "Herd heat stress",
-        thermal.current_level.replace("_", " ").title() if thermal is not None else "n/a",
-        help_text=f"Current THI {thermal.current_thi:.1f}; peak {thermal.peak_thi:.1f}" if thermal is not None else None,
-    )
+tabs = st.tabs(["Overview", "Bio-Input ROI", "Pasture & Livestock", "Orchard Alerts", "Drone & VRT", "Suite Report"])
 
-    st.markdown("#### What each pillar answers")
-    st.markdown(
-        "- **Bio-Input ROI:** Does the microbial protocol offset synthetic NPK and still improve net margin?\n"
-        "- **Pasture & Livestock:** Which paddocks can carry the herd, and which need rest or intervention?\n"
-        "- **Orchard Alerts:** Which blocks or crowns are diverging before symptoms are visible?\n"
-        "- **Drone & VRT:** Where should variable-rate biological inputs go within each field?"
-    )
-    st.download_button(
-        "Download suite report (Markdown)",
-        data=build_suite_report(trial_bundle, roi, pasture, orchard, thermal).encode("utf-8"),
-        file_name="innovatech_bio_suite_report.md",
-        mime="text/markdown",
-    )
-
-with tab_trial:
+with tabs[0]:
+    view_overview(trial_bundle, roi, pasture, thermal, orchard)
+with tabs[1]:
     view_bioinput(data_dir)
-
-with tab_pasture:
-    view_pasture(data_dir, thermal)
-
-with tab_orchard:
+with tabs[2]:
+    view_pasture(data_dir, pasture, thermal)
+with tabs[3]:
     view_orchard(data_dir)
-
-with tab_drone:
+with tabs[4]:
     view_drone()
-
-with tab_report:
-    st.subheader("Grower-ready report")
-    report = build_suite_report(trial_bundle, roi, pasture, orchard, thermal)
-    st.markdown(report)
-    st.download_button(
-        "Download report (Markdown)",
-        data=report.encode("utf-8"),
-        file_name="innovatech_bio_suite_report.md",
-        mime="text/markdown",
-    )
+with tabs[5]:
+    view_report(trial_bundle, roi, pasture, orchard, thermal)

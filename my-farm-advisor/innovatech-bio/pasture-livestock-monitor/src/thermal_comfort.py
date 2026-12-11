@@ -155,6 +155,27 @@ def summarize_forecast(forecast_df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def daily_peak_thi(
+    hourly_df: pd.DataFrame,
+    timestamp_col: str = "timestamp",
+    temp_col: str = "temp_c",
+    rh_col: str = "rh_pct",
+) -> pd.DataFrame:
+    """Aggregate hourly temperature/humidity to daily peak THI (herd stress is driven by the daily peak)."""
+    df = hourly_df.copy()
+    df["_ts"] = pd.to_datetime(df[timestamp_col])
+    df["_date"] = df["_ts"].dt.strftime("%Y-%m-%d")
+    df["_thi"] = compute_thi(df[temp_col].to_numpy(), df[rh_col].to_numpy())
+    grouped = (
+        df.groupby("_date", as_index=False)
+        .agg(peak_thi=("_thi", "max"), peak_temp_c=(temp_col, "max"), peak_rh_pct=(rh_col, "max"))
+        .rename(columns={"_date": "date"})
+    )
+    grouped["peak_thi"] = grouped["peak_thi"].round(1)
+    grouped["thi_level"] = grouped["peak_thi"].map(classify_thi)
+    return grouped
+
+
 @dataclass
 class ThermalComfortBundle:
     """Thermal comfort, THI forecast, coverage badges, and heat-refuge guidance."""
@@ -185,6 +206,7 @@ def evaluate_thermal_comfort(
     paddocks_gdf: gpd.GeoDataFrame,
     forecast_df: pd.DataFrame,
     top_n: int = 3,
+    min_refuge_score: float = 70.0,
 ) -> ThermalComfortBundle:
     """Score paddock cooling, forecast herd THI, and rank heat-refuge paddocks."""
     forecast = summarize_forecast(forecast_df)
@@ -270,13 +292,23 @@ def evaluate_thermal_comfort(
 
     refuges = pd.DataFrame()
     if heat_wave:
+        grazeable = pd.to_numeric(result["grazeable_dm_kg_ha"], errors="coerce").fillna(0.0)
         eligible = result[
-            (pd.to_numeric(result["grazeable_dm_kg_ha"], errors="coerce").fillna(0.0) > 0)
-            & result["thermal_comfort_score"].notna()
+            (result["thermal_comfort_score"] >= float(min_refuge_score)) & (grazeable > 0)
         ].copy()
         if eligible.empty:
-            eligible = result[result["thermal_comfort_score"].notna()].copy()
-            warnings.append("No paddock has grazeable forage; refuge ranking uses thermal score only.")
+            eligible = result[result["thermal_comfort_score"] >= float(min_refuge_score)].copy()
+            if not eligible.empty:
+                warnings.append(
+                    f"No paddock scores ≥ {min_refuge_score:.0f} with grazeable forage; "
+                    "refuge ranking relaxed to thermal score."
+                )
+        if eligible.empty:
+            eligible = result[grazeable > 0].copy()
+            warnings.append(
+                f"No paddock reaches a Thermal Comfort Score of {min_refuge_score:.0f}; "
+                "ranking uses the coolest paddocks with grazeable forage."
+            )
         eligible["rotation_priority"] = np.where(
             eligible["rotation_status"] == "READY_FOR_ROTATION", "Ready now", "Recovering / monitor"
         )

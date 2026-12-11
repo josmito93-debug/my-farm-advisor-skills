@@ -208,9 +208,9 @@
         "current_herd_ugg": 16.0,
         "target_occupation_days": 4,
         "last_grazing_exit_date": "2025-07-05",
-        "shade_pct": 22.0,
-        "twi_p95": 9.4,
-        "lst_c": 33.0,
+        "shade_pct": 34.0,
+        "twi_p95": 10.2,
+        "lst_c": 32.0,
         "chm_available": false,
         "forecast_temp_c": 28.0,
         "forecast_rh_pct": 55.0

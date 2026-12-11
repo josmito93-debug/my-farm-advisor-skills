@@ -398,6 +398,39 @@ dependencies, tests, and coverage limitations. The root
 overview, dataset description, dashboard explanation, analytical
 interpretation, AI usage documentation, and reproducibility.
 
+### Commercial extension: `innovatech-bio`
+
+[`innovatech-bio/`](innovatech-bio/README.md) is the InnovaTech Bio commercial
+digital intelligence suite for microbial biofertilizers and biological soil/seed
+inoculants. It adds four operational pillars on top of the same runtime contract:
+
+1. **Biofertilizer Trial & ROI** — `yield_comparison.json` joined to trial
+   boundaries, Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, synthetic NPK offset %,
+   yield stability under heat/drought, and net margin (`USD/ha`).
+2. **Livestock & Pasture (`potreros`)** — *Brachiaria*, *Panicum*, *Cynodon*, and
+   *Lolium* forage dry matter (`kg DM/ha`), post-grazing recovery, and `UGG/ha`
+   stocking alerts with inoculated vs. untreated paddock comparison.
+3. **Tree & Orchard Early Warning** — sub-parcel and individual crown
+   `NDVI`/`NDRE`/`NDWI`/`NDMI` Z-score dip detection with georeferenced
+   `LOW`/`WATCH`/`CRITICAL` pins.
+4. **Drone & VRT** — `CHM = DSM − DTM`, stand/gap detection, `TWI`, K-means
+   zones (`k=3..5`), and `GeoPackage`/`Shapefile`/`ISO-XML` prescriptions.
+
+Shared `core/` modules enforce `EPSG:4326` storage with local UTM metrics, a
+`>=95%` cloud-free optical scene gate, and explicit coverage badges.
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r my-farm-advisor/innovatech-bio/requirements.txt
+"${PY}" -m streamlit run \
+  my-farm-advisor/innovatech-bio/app/innovatech_app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
+```
+
+The suite README documents the fixtures, data contracts, formulas, dashboard
+tabs, and validation commands.
+
 ## Typical Workflow
 
 ```mermaid

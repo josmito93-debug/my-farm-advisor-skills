@@ -1,0 +1,258 @@
+{
+  "type": "FeatureCollection",
+  "name": "pasture_paddocks_sample",
+  "crs": {
+    "type": "name",
+    "properties": {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-01",
+        "paddock_name": "Potrero La Vega 1",
+        "treatment": "innovatech_inoculated",
+        "forage_species": "Brachiaria brizantha",
+        "target_residual_dm_kg_ha": 1400.0,
+        "entry_threshold_dm_kg_ha": 2600.0,
+        "current_herd_ugg": 22.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-02"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.512,
+              5.068
+            ],
+            [
+              -75.5092,
+              5.068
+            ],
+            [
+              -75.5092,
+              5.0706
+            ],
+            [
+              -75.512,
+              5.0706
+            ],
+            [
+              -75.512,
+              5.068
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-02",
+        "paddock_name": "Potrero La Vega 2",
+        "treatment": "untreated",
+        "forage_species": "Brachiaria brizantha",
+        "target_residual_dm_kg_ha": 1400.0,
+        "entry_threshold_dm_kg_ha": 2600.0,
+        "current_herd_ugg": 24.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-02"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.5088,
+              5.068
+            ],
+            [
+              -75.506,
+              5.068
+            ],
+            [
+              -75.506,
+              5.0706
+            ],
+            [
+              -75.5088,
+              5.0706
+            ],
+            [
+              -75.5088,
+              5.068
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-03",
+        "paddock_name": "Potrero El Roble 3",
+        "treatment": "innovatech_inoculated",
+        "forage_species": "Panicum maximum",
+        "target_residual_dm_kg_ha": 1500.0,
+        "entry_threshold_dm_kg_ha": 2800.0,
+        "current_herd_ugg": 18.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-12"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.5056,
+              5.068
+            ],
+            [
+              -75.5028,
+              5.068
+            ],
+            [
+              -75.5028,
+              5.0706
+            ],
+            [
+              -75.5056,
+              5.0706
+            ],
+            [
+              -75.5056,
+              5.068
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-04",
+        "paddock_name": "Potrero El Roble 4",
+        "treatment": "untreated",
+        "forage_species": "Panicum maximum",
+        "target_residual_dm_kg_ha": 1500.0,
+        "entry_threshold_dm_kg_ha": 2800.0,
+        "current_herd_ugg": 32.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-18"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.512,
+              5.071
+            ],
+            [
+              -75.5092,
+              5.071
+            ],
+            [
+              -75.5092,
+              5.0736
+            ],
+            [
+              -75.512,
+              5.0736
+            ],
+            [
+              -75.512,
+              5.071
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-05",
+        "paddock_name": "Potrero San Jose 5",
+        "treatment": "innovatech_inoculated",
+        "forage_species": "Cynodon nlemfuensis",
+        "target_residual_dm_kg_ha": 1200.0,
+        "entry_threshold_dm_kg_ha": 2400.0,
+        "current_herd_ugg": 16.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-05"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.5088,
+              5.071
+            ],
+            [
+              -75.506,
+              5.071
+            ],
+            [
+              -75.506,
+              5.0736
+            ],
+            [
+              -75.5088,
+              5.0736
+            ],
+            [
+              -75.5088,
+              5.071
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "paddock_id": "PAD-06",
+        "paddock_name": "Potrero Alto 6",
+        "treatment": "innovatech_inoculated",
+        "forage_species": "Lolium perenne",
+        "target_residual_dm_kg_ha": 1300.0,
+        "entry_threshold_dm_kg_ha": 2500.0,
+        "current_herd_ugg": 15.0,
+        "target_occupation_days": 4,
+        "last_grazing_exit_date": "2025-07-10"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -75.5056,
+              5.071
+            ],
+            [
+              -75.5028,
+              5.071
+            ],
+            [
+              -75.5028,
+              5.0736
+            ],
+            [
+              -75.5056,
+              5.0736
+            ],
+            [
+              -75.5056,
+              5.071
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# Dashboard and shared suite dependencies.
+# The runtime virtual environment already provides pandas, numpy, geopandas,
+# rasterio, scipy, and pyogrio.
+streamlit>=1.68,<2
+plotly>=7.2,<8
+scikit-learn>=1.5,<2

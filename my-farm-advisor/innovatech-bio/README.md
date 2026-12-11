@@ -81,6 +81,39 @@ theme overrides. Every tab follows the same order:
 Charts use standard Plotly color scales (`RdYlGn`, `YlGn`, `Blues`, `YlOrBr`)
 and native OpenStreetMap tiles, so text and legends never clip or overlap.
 
+## Sample Fixtures vs Runtime Data
+
+The header toggle switches between two first-class data sources:
+
+| Mode | What it loads |
+| --- | --- |
+| **Sample Fixtures** | Deterministic `<100 KB` fixtures in `examples/fixtures/`; runs anywhere. |
+| **Runtime Data** | Real grower fields from `${DATA_PIPELINE_DATA_ROOT}/data-pipeline` with a **Grower / Farm** selector (`All Growers`, `il-grower`, `ia-grower`, `ne-grower`). |
+
+Runtime mode maps real boundaries, Sentinel/Landsat NDVI scenes, daily weather,
+SSURGO soil, and DEM terrain into all four pillars:
+
+- **Bio-Input ROI:** fields paired within the same crop into treated/control
+  cohorts; yield is a CDL + NDVI baseline proxy (observational, not randomized).
+- **Pasture & Livestock:** real fields as rotational units with real NDVI/EVI/
+  NDMI proxies, biomass, recovery, and UGG/ha alerts.
+- **Thermal comfort:** real DEM TWI P95, 7-day peak-heat THI window from observed
+  weather; CHM shade and LST are absent and weights renormalize with `[PARTIAL]`
+  badges.
+- **Orchard Alerts:** rolling Z-scores on real NDVI series with derived
+  NDRE/NDMI/NDWI proxies and georeferenced pins.
+- **Drone & VRT:** real field geometry plus real DEM/latest NDVI when present;
+  otherwise synthetic layers over the real polygon, clearly badged.
+
+Coverage captions report exact counts, e.g. `Soil SSURGO 3/10 fields`,
+`NDVI 3/10 fields`, `DEM/TWI 3/10 fields`, `Cloud-free scenes 180/221`.
+Switching growers updates all six tabs live.
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
+"${PY}" -m streamlit run my-farm-advisor/innovatech-bio/app/innovatech_app.py
+```
+
 ## Run each pillar
 
 ```bash
@@ -108,7 +141,7 @@ innovatech-bio/
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples
 │   └── output/.gitignore    # Heavy exports stay untracked
-└── tests/                   # 27 unit/integration tests
+└── tests/                   # 32 unit/integration tests
 ```
 
 ## Guardrails

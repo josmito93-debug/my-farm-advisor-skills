@@ -723,6 +723,12 @@ Shared governance enforces `EPSG:4326` storage with local UTM metrics, a
 runs on bundled lightweight fixtures and reads a runtime folder with the same
 filenames.
 
+The header toggle offers **Sample Fixtures** and **Runtime Data**. Runtime mode
+discovers real `il-grower`, `ia-grower`, `ne-grower`, or all growers from
+`${DATA_PIPELINE_DATA_ROOT}` and updates all six tabs from real boundaries,
+Sentinel/Landsat NDVI, weather, SSURGO soil, and DEM terrain, with exact coverage
+badges and NDVI-derived EVI/NDRE/NDMI proxy caveats.
+
 ```bash
 export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
 PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"

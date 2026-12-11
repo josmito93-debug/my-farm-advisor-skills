@@ -47,6 +47,7 @@ import micro_topography as mt  # noqa: E402
 import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
+from core import runtime_adapter as ra  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
 import yield_eval as ye  # noqa: E402
@@ -116,6 +117,19 @@ def load_orchard(data_dir: str) -> Any:
     )
 
 
+@st.cache_resource(show_spinner="Loading runtime grower data…")
+def load_runtime_suite(root_str: str, grower_slugs: tuple[str, ...]) -> Any:
+    root = Path(root_str)
+    bundles = [ra.load_grower(slug, root) for slug in grower_slugs]
+    bundle = ra.combine_bundles(bundles)
+    return ra.build_suite(bundle)
+
+
+@st.cache_resource(show_spinner="Preparing field rasters…")
+def load_runtime_drone(_bundle: Any, field_id: str, workdir: str) -> dict[str, Any]:
+    return ra.build_drone_stack(_bundle, field_id, workdir)
+
+
 @st.cache_resource(show_spinner=False)
 def load_drone_demo() -> dict[str, Any]:
     workdir = Path(tempfile.mkdtemp(prefix="innovatech-bio-drone-"))
@@ -160,6 +174,11 @@ def section(title: str, caption: str = "") -> None:
     st.subheader(title)
     if caption:
         st.caption(caption)
+
+
+def hover_spec(df: pd.DataFrame, spec: dict[str, Any]) -> dict[str, Any]:
+    """Keep only hover columns present in the current dataframe."""
+    return {key: value for key, value in spec.items() if key in df.columns}
 
 
 def chart(fig: Any, height: int = 420) -> None:
@@ -347,7 +366,7 @@ def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any
                 "thermal_comfort_score",
                 "Thermal comfort (0–100)",
                 colorscale="RdYlGn",
-                hover_data={"thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"},
+                hover_data=hover_spec(thermal.paddocks, {"thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"}),
             )
             if fig is not None:
                 chart(fig)
@@ -370,13 +389,13 @@ def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any
         st.caption("Optical metrics only use scenes with ≥95% cloud-free pixels; partial coverage is never extrapolated.")
 
 
-def view_bioinput(data_dir: Path) -> None:
-    try:
-        bundle, roi = load_trial(str(data_dir))
-    except FileNotFoundError as exc:
-        st.error(f"Trial data not found: {exc}")
-        return
-
+def view_bioinput(bundle: Any, roi: Any, runtime: bool = False) -> None:
+    st.caption(bundle.coverage_badge.format_badge())
+    if runtime:
+        st.caption(
+            "Runtime mode: fields are paired within the same crop into deterministic treated/control cohorts. "
+            "Yield is a CDL + NDVI baseline proxy; this is an observational comparison, not a randomized trial."
+        )
     with st.expander("Adjust economics (optional)"):
         c1, c2 = st.columns(2)
         bio_cost = c1.number_input("Bio-input cost (USD/ha)", min_value=0.0, value=float(roi.bio_input_cost_usd_ha), step=1.0)
@@ -397,13 +416,22 @@ def view_bioinput(data_dir: Path) -> None:
     )
 
     best = roi.replicate_economics.sort_values("net_margin_delta_usd_ha", ascending=False).iloc[0]
-    callout(
-        "success",
-        f"Keep the InnovaTech Bio protocol: every matched replicate pays back. The strongest response is "
-        f"**{best['crop']}** at **+${best['net_margin_delta_usd_ha']:,.0f}/ha** "
-        f"(NPK −{roi.synthetic_npk_offset_pct:.1f}%, yield +{best['delta_yield_pct']:.1f}%). "
-        f"Stress resilience: {roi.stress_resilience_rating.replace('_', ' ').lower()}.",
-    )
+    if roi.net_margin_delta_usd_ha >= 0:
+        callout(
+            "success",
+            f"The protocol pays back on the paired baseline. Strongest cohort: **{best['crop']}** at "
+            f"**+${best['net_margin_delta_usd_ha']:,.0f}/ha** (NPK −{roi.synthetic_npk_offset_pct:.1f}%, "
+            f"yield {best['delta_yield_pct']:+.1f}%). Stress resilience: "
+            f"{roi.stress_resilience_rating.replace('_', ' ').lower()}.",
+        )
+    else:
+        callout(
+            "warning",
+            f"Input savings do not yet offset the yield gap in this window (net "
+            f"**${roi.net_margin_delta_usd_ha:,.0f}/ha**, yield {roi.mean_yield_delta_pct:+.1f}%). "
+            f"Keep NPK −{roi.synthetic_npk_offset_pct:.1f}% as a scenario, confirm with a replicated strip trial "
+            "before scaling the protocol.",
+        )
 
     section("Trial zones", "65% map · 35% net margin ranking")
     map_col, rank_col = st.columns([0.65, 0.35])
@@ -413,7 +441,7 @@ def view_bioinput(data_dir: Path) -> None:
             "yield_ton_ha",
             "Trial yield (t/ha)",
             colorscale="YlOrRd",
-            hover_data={"yield_ton_ha": ":.2f", "treatment": True, "crop": True, "replicate": True},
+            hover_data=hover_spec(bundle.zones_gdf, {"yield_ton_ha": ":.2f", "treatment": True, "crop": True, "replicate": True}),
         )
         if fig is not None:
             chart(fig)
@@ -436,14 +464,19 @@ def view_bioinput(data_dir: Path) -> None:
         st.download_button("ROI summary (JSON)", json.dumps(roi.to_dict(), indent=2).encode(), "innovatech_bio_roi_summary.json", "application/json")
 
 
-def view_pasture(data_dir: Path, pasture: Any, thermal: Any | None) -> None:
+def view_pasture(pasture: Any, thermal: Any | None) -> None:
     summary = pasture.paddocks_summary
     if summary.empty:
-        st.warning("No paddocks passed the scene gate.")
-        return
+        st.warning(
+            "No paddock has cloud-free forage scenes. Weather-only thermal status is shown below; "
+            "forage, biomass, and grazing metrics are unavailable for this grower."
+        )
 
-    ready = int((summary["rotation_status"] == "READY_FOR_ROTATION").sum())
-    over = int((summary["rotation_status"] == "OVERGRAZED").sum())
+    st.caption(pasture.coverage_badge.format_badge())
+    if thermal is not None:
+        st.caption(" · ".join(badge.format_badge() for badge in thermal.badges.values()))
+    ready = int((summary["rotation_status"] == "READY_FOR_ROTATION").sum()) if not summary.empty else 0
+    over = int((summary["rotation_status"] == "OVERGRAZED").sum()) if not summary.empty else 0
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
 
     metric_row(
@@ -501,7 +534,7 @@ def view_pasture(data_dir: Path, pasture: Any, thermal: Any | None) -> None:
                 value_col,
                 label,
                 colorscale=scale,
-                hover_data={value_col: ":.2f", "rotation_status": True, "treatment": True},
+                hover_data=hover_spec(gdf, {value_col: ":.2f", "rotation_status": True, "treatment": True}),
             )
             if fig is not None:
                 chart(fig)
@@ -560,13 +593,8 @@ def view_pasture(data_dir: Path, pasture: Any, thermal: Any | None) -> None:
             )
 
 
-def view_orchard(data_dir: Path) -> None:
-    try:
-        bundle = load_orchard(str(data_dir))
-    except FileNotFoundError as exc:
-        st.error(f"Orchard data not found: {exc}")
-        return
-
+def view_orchard(bundle: Any) -> None:
+    st.caption(bundle.coverage_badge.format_badge())
     alerts = bundle.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
     watch = int((alerts["severity"] == "WATCH").sum()) if not alerts.empty else 0
@@ -628,8 +656,31 @@ def view_orchard(data_dir: Path) -> None:
             st.download_button("Alerts (CSV)", alerts.to_csv(index=False).encode(), "innovatech_bio_orchard_alerts.csv", "text/csv")
 
 
-def view_drone() -> None:
-    demo = load_drone_demo()
+def view_drone(runtime_bundle: Any | None = None) -> None:
+    if runtime_bundle is not None:
+        field_ids = sorted(runtime_bundle.fields["field_id"].tolist())
+        field_id = st.selectbox("Field for VRT", field_ids)
+        workdir = Path(tempfile.gettempdir()) / "innovatech-bio-runtime" / runtime_bundle.grower_slug / field_id
+        context = load_runtime_drone(runtime_bundle, field_id, str(workdir))
+        demo = {**context, "workdir": workdir}
+        demo["topo"] = mt.analyze_micro_topography(
+            context["stack"].arrays["dsm"],
+            context["stack"].arrays["dtm"],
+            context["stack"].arrays.get("ndvi"),
+            context["stack"].mask,
+            context["stack"].resolution_m,
+        )
+        layer_badge = (
+            "Real DEM + real NDVI composite"
+            if context["real_dem"] and context["real_ndvi"]
+            else "Partial layers: real field geometry with "
+            + ("real DEM" if context["real_dem"] else "synthetic DEM")
+            + " and "
+            + ("real NDVI" if context["real_ndvi"] else "synthetic NDVI")
+        )
+        st.caption(f"Runtime field **{field_id}** · {layer_badge} · local UTM grid ({context['stack'].crs}).")
+    else:
+        demo = load_drone_demo()
     stack = demo["stack"]
     topo = demo["topo"]
     metrics = topo.metrics
@@ -818,42 +869,79 @@ with head_right:
         horizontal=True,
     )
 
-runtime_dir = str(FIXTURES)
+runtime_bundle: Any | None = None
 if source == "Runtime Data":
-    runtime_dir = st.text_input("Runtime folder", value=str(FIXTURES), help="Folder with the same filenames as examples/fixtures/.")
-data_dir = Path(runtime_dir).expanduser().resolve() if source == "Runtime Data" else FIXTURES
-
-try:
-    trial_bundle, roi = load_trial(str(data_dir))
-    pasture = load_pasture(str(data_dir))
-    orchard = load_orchard(str(data_dir))
-    thermal = load_thermal(str(data_dir))
-except FileNotFoundError as exc:
-    st.error(f"Could not load data from {data_dir}: {exc}")
-    st.stop()
-
-quality = [
-    "≥95% cloud-free optical gate",
-    "EPSG:4326 storage · local UTM metrics",
-    f"Trial {trial_bundle.coverage_badge.covered_units}/{trial_bundle.coverage_badge.total_units}",
-    f"Pasture {pasture.coverage_badge.covered_units}/{pasture.coverage_badge.total_units}",
-    f"Orchard {orchard.coverage_badge.covered_units}/{orchard.coverage_badge.total_units}",
-]
-if thermal is not None:
-    quality.append(f"LST {thermal.badges['lst'].covered_units}/{thermal.badges['lst'].total_units}")
-st.caption("Quality & coverage: " + " · ".join(quality))
+    try:
+        pipeline_root = ra.resolve_pipeline_root()
+        growers = ra.discover_growers(pipeline_root)
+    except Exception as exc:  # pragma: no cover - environment dependent
+        st.error(f"Runtime data unavailable: {exc}")
+        st.stop()
+    if not growers:
+        st.error(f"No growers with field boundaries found under {pipeline_root}.")
+        st.stop()
+    options = ["All Growers"] + [grower["grower_slug"] for grower in growers]
+    grower_choice = st.selectbox("Grower / Farm", options)
+    slugs = tuple(g["grower_slug"] for g in growers) if grower_choice == "All Growers" else (grower_choice,)
+    try:
+        suite = load_runtime_suite(str(pipeline_root), slugs)
+    except Exception as exc:  # pragma: no cover - data dependent
+        st.error(f"Could not load runtime suite for {', '.join(slugs)}: {exc}")
+        st.stop()
+    runtime_bundle = suite.bundle
+    trial_bundle, roi = suite.trial, suite.roi
+    pasture, thermal, orchard = suite.pasture, suite.thermal, suite.orchard
+    cov = runtime_bundle.coverage
+    quality = [
+        f"Cloud-free scenes {runtime_bundle.cloud_stats['accepted_scenes']}/{runtime_bundle.cloud_stats['total_scenes']}",
+        f"Soil SSURGO {cov['soil'].covered_units}/{cov['soil'].total_units} fields",
+        f"NDVI {cov['vegetation'].covered_units}/{cov['vegetation'].total_units} fields",
+        f"DEM/TWI {cov['dem'].covered_units}/{cov['dem'].total_units} fields",
+        "EVI/NDRE/NDMI are NDVI-derived proxies",
+    ]
+    st.caption(
+        f"Runtime: {runtime_bundle.display_name} ({runtime_bundle.state}) · "
+        + " · ".join(quality)
+    )
+else:
+    data_dir = FIXTURES
+    try:
+        trial_bundle, roi = load_trial(str(data_dir))
+        pasture = load_pasture(str(data_dir))
+        orchard = load_orchard(str(data_dir))
+        thermal = load_thermal(str(data_dir))
+    except FileNotFoundError as exc:
+        st.error(f"Could not load fixture data from {data_dir}: {exc}")
+        st.stop()
+    quality = [
+        "≥95% cloud-free optical gate",
+        "EPSG:4326 storage · local UTM metrics",
+        f"Trial {trial_bundle.coverage_badge.covered_units}/{trial_bundle.coverage_badge.total_units}",
+        f"Pasture {pasture.coverage_badge.covered_units}/{pasture.coverage_badge.total_units}",
+        f"Orchard {orchard.coverage_badge.covered_units}/{orchard.coverage_badge.total_units}",
+    ]
+    if thermal is not None:
+        quality.append(f"LST {thermal.badges['lst'].covered_units}/{thermal.badges['lst'].total_units}")
+    st.caption("Sample fixtures · " + " · ".join(quality))
 
 tabs = st.tabs(["Overview", "Bio-Input ROI", "Pasture & Livestock", "Orchard Alerts", "Drone & VRT", "Suite Report"])
 
 with tabs[0]:
     view_overview(trial_bundle, roi, pasture, thermal, orchard)
+    if runtime_bundle is not None:
+        st.caption(
+            "Runtime mode: treated/control labels are deterministic cohorts within the same crop. "
+            "Yield is a CDL + NDVI baseline proxy; the pairing is observational, not randomized."
+        )
 with tabs[1]:
-    view_bioinput(data_dir)
+    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None)
 with tabs[2]:
-    view_pasture(data_dir, pasture, thermal)
+    view_pasture(pasture, thermal)
 with tabs[3]:
-    view_orchard(data_dir)
+    view_orchard(orchard)
 with tabs[4]:
-    view_drone()
+    view_drone(runtime_bundle)
 with tabs[5]:
     view_report(trial_bundle, roi, pasture, orchard, thermal)
+    if runtime_bundle is not None:
+        st.caption("Runtime report: coverage badges above reflect real field counts; optical indices are NDVI-derived proxies.")

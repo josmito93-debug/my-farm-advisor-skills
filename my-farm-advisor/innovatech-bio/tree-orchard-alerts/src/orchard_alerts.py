@@ -154,12 +154,28 @@ def evaluate_orchard_alerts(
     min_cloud_free_pct: float = qg.MIN_CLOUD_FREE_PCT,
     baseline_scenes: int = 3,
 ) -> OrchardAlertBundle:
-    """Detect early orchard stress alerts and export georeferenced pins."""
+    """Detect early orchard stress alerts from boundary and time-series files."""
     raw_gdf = gpd.read_file(blocks_path)
-    checked_gdf = crs_gov.assert_storage_crs(raw_gdf)
+    ts_raw = pd.read_csv(timeseries_path)
+    return evaluate_orchard_timeseries(
+        raw_gdf,
+        ts_raw,
+        min_cloud_free_pct=min_cloud_free_pct,
+        baseline_scenes=baseline_scenes,
+    )
+
+
+def evaluate_orchard_timeseries(
+    units_input: gpd.GeoDataFrame,
+    timeseries_df: pd.DataFrame,
+    min_cloud_free_pct: float = qg.MIN_CLOUD_FREE_PCT,
+    baseline_scenes: int = 3,
+) -> OrchardAlertBundle:
+    """Detect early orchard stress alerts from in-memory boundaries and time series."""
+    checked_gdf = crs_gov.assert_storage_crs(units_input)
     units_gdf = crs_gov.enrich_with_metric_geometry(checked_gdf)
 
-    ts_raw = pd.read_csv(timeseries_path)
+    ts_raw = timeseries_df.copy()
     scene_gate = qg.apply_optical_cloud_gate(
         ts_raw, min_cloud_free_pct=min_cloud_free_pct, id_col="unit_id"
     )
@@ -178,6 +194,32 @@ def evaluate_orchard_alerts(
         u_ts = ts[ts["unit_id"] == uid].copy() if not ts.empty else pd.DataFrame()
         if u_ts.empty:
             warnings.append(f"{uid}: no cloud-free scenes (>= {min_cloud_free_pct:.1f}%).")
+            diagnostics.append(
+                {
+                    "unit_id": uid,
+                    "unit_type": str(unit.get("unit_type", "block")),
+                    "crop_variety": str(unit.get("crop_variety", "")),
+                    "treatment": str(unit.get("treatment", "")),
+                    "latest_date": None,
+                    "usable_scenes": 0,
+                    "ndvi": np.nan,
+                    "ndre": np.nan,
+                    "ndwi": np.nan,
+                    "ndmi": np.nan,
+                    "canopy_cover_pct": np.nan,
+                    "canopy_thinning_pct": np.nan,
+                    "z_ndvi": np.nan,
+                    "z_ndre": np.nan,
+                    "z_ndwi": np.nan,
+                    "z_ndmi": np.nan,
+                    "delta_ndvi": np.nan,
+                    "delta_ndre": np.nan,
+                    "delta_ndmi": np.nan,
+                    "water_stress": False,
+                    "alert_severity": "NONE",
+                    "primary_trigger": "",
+                }
+            )
             continue
         covered_units.add(uid)
 

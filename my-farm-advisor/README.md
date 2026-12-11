@@ -421,6 +421,12 @@ inoculants. It adds four operational pillars on top of the same runtime contract
 Shared `core/` modules enforce `EPSG:4326` storage with local UTM metrics, a
 `>=95%` cloud-free optical scene gate, and explicit coverage badges.
 
+The header toggle offers **Sample Fixtures** and **Runtime Data**. Runtime mode
+discovers real `il-grower`, `ia-grower`, `ne-grower`, or all growers from
+`${DATA_PIPELINE_DATA_ROOT}` and updates all six tabs from real boundaries,
+Sentinel/Landsat NDVI, weather, SSURGO soil, and DEM terrain, with exact coverage
+badges and NDVI-derived EVI/NDRE/NDMI proxy caveats.
+
 ```bash
 export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
 PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"

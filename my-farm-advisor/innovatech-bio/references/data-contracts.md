@@ -180,3 +180,52 @@ ${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/farms/<farm>/
     ├── dtm.tif
     └── prescriptions/
 ```
+
+## 7. Runtime adapter mapping (`core/runtime_adapter.py`)
+
+`DATA_PIPELINE_DATA_ROOT` is resolved to `${DATA_PIPELINE_DATA_ROOT}/data-pipeline`
+when that folder exists. The adapter discovers every
+`growers/<grower>/farms/<farm>/boundary/field_boundaries.geojson` and never
+writes inside the runtime tree.
+
+### Discovered inputs
+
+| Layer | Runtime path | Use |
+| --- | --- | --- |
+| Field boundaries | `farms/<farm>/boundary/field_boundaries.geojson` | Real `EPSG:4326` polygons, UTM `area_ha`, centroids |
+| Crop history | `derived/tables/<farm>_cdl_2019_2023_full_composition.csv` | Latest dominant crop and crop share |
+| Daily weather | `derived/tables/<farm>_weather_<start>_<end>.csv` | GDD, precipitation, heat days ≥32 °C, RH, VPD, dry spell |
+| Soil | `derived/tables/<farm>_ssurgo_summary.csv` | OM, pH, AWC, CEC, drainage, erosion (partial) |
+| Sentinel NDVI | `fields/<field>/satellite/sentinel/<year>/<scene>/*_ndvi.tif` | Accepted scenes, zonal mean NDVI, AUC, peak |
+| Landsat NDVI | `fields/<field>/satellite/landsat/.../*_ndvi.tif` | Fallback when Sentinel is absent |
+| DEM | `fields/<field>/terrain/dem/dem_clipped.tif` | TWI P95 and elevation context |
+
+Scene manifests supply `cloud_cover`; `cloud_free_pct = 100 − cloud_cover` must be
+`>= 95.0` or the scene is logged as rejected. Duplicate dates prefer Sentinel
+over Landsat.
+
+### Pillar mapping
+
+| Pillar | Mapping on real data | Explicit caveat |
+| --- | --- | --- |
+| Bio-Input ROI | Fields paired within the same crop, alternating treated/control cohorts. Yield is a CDL crop base adjusted by relative NDVI AUC. | Observational paired-field comparison, not a randomized trial. |
+| Pasture & Livestock | Each field is a rotational unit (`paddock_id = field_id`), species `Lolium perenne`, herd `1.2 × area_ha` UGG. | Forage metrics only for fields with accepted scenes. |
+| Thermal comfort | `twi_p95` from DEM, NDVI/NDMI proxies for evapotranspiration, 7-day peak-heat window from the latest seasonal weather. | CHM/shade and LST are absent at runtime; weights renormalize and badges report `0/N`. |
+| Orchard alerts | Each field is a block; rolling Z-scores on NDVI, derived NDRE/NDMI/NDWI proxies, canopy cover = NDVI × 100. | NDRE/NDMI/NDWI are NDVI-derived proxies, not true red-edge/SWIR indices. |
+| Drone VRT | Real field geometry; real DEM and latest NDVI when present, otherwise a synthetic grid over the real polygon. | Badge states exactly which layers are real vs. synthetic. |
+
+### Seeded coverage
+
+| Grower | Fields | SSURGO | NDVI scenes | DEM/TWI | Cloud gate |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `il-grower` | 10 | 3/10 | 3/10 (180/221 scenes) | 3/10 | ≥95% |
+| `ia-grower` | 10 | 3/10 | 3/10 | 3/10 | ≥95% |
+| `ne-grower` | 10 | 0/10 | 0/10 | 0/10 | no optical scenes |
+
+### Dashboard switching
+
+`Runtime Data` in the header reveals a **Grower / Farm** selector
+(`All Growers`, `il-grower`, `ia-grower`, `ne-grower`). Switching updates all six
+tabs. `All Growers` concatenates field-level results; coverage captions report
+the combined counts.
+

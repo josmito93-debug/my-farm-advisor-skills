@@ -1,20 +1,112 @@
 # InnovaTech Bio Digital Intelligence Suite
 
-Modular precision-agriculture extension for **InnovaTech Bio** (`https://www.innovatechbio.com`) serving growers and livestock producers who apply microbial biofertilizers and biological soil/seed inoculants.
+Modular precision-agriculture extension for **InnovaTech Bio**
+(`https://www.innovatechbio.com`) serving growers and livestock producers who
+apply microbial biofertilizers and biological soil/seed inoculants.
 
-## Architecture
+The suite ships with lightweight deterministic fixtures, so it runs end to end
+without runtime data, and reads grower-specific runtime folders with the same
+filenames when available.
 
-- [`core/crs_governance.py`](core/crs_governance.py) — Enforces `EPSG:4326` for storage/web maps and projects geometries to local UTM (`EPSG:326xx` / `EPSG:327xx`) for accurate metric area (`ha`), volume, and terrain calculations.
-- [`core/quality_gates.py`](core/quality_gates.py) — Screens optical satellite scenes at `>= 95.0%` cloud-free pixels and builds explicit `[COMPLETE]` / `[PARTIAL]` / `[UNAVAILABLE]` coverage badges.
-- [`bio-input-intelligence/`](bio-input-intelligence/GUIDE.md) — Connects `yield_comparison.json` trial outputs to spatial boundaries and computes Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, synthetic NPK offset %, yield stability under drought/heat, and net margin (`USD/ha`).
-- [`pasture-livestock-monitor/`](pasture-livestock-monitor/GUIDE.md) — Calibrates rotational grazing paddocks (`potreros`) across *Brachiaria*, *Panicum*, *Cynodon*, and *Lolium* for dry matter availability (`kg DM/ha`), post-grazing recovery rate, and `UGG/ha` stocking rate alerts.
-- [`tree-orchard-alerts/`](tree-orchard-alerts/GUIDE.md) — Detects early physiological stress and Z-score dips at sub-parcel or tree-crown level (`LOW`, `WATCH`, `CRITICAL`).
-- [`drone-analytics-pipeline/`](drone-analytics-pipeline/GUIDE.md) — Computes Canopy Height Models (`CHM = DSM - DTM`), stand gaps, Topographic Wetness Index (`TWI`), K-means zones (`k=3..5`), and exports `GeoPackage`, `Shapefile`, and `ISO-XML` prescriptions.
+## Four operational pillars
 
-## Validation & Tests
+| Pillar | Workflow | Core outputs |
+| --- | --- | --- |
+| **1. Biofertilizer Trial & ROI** | [`bio-input-intelligence/`](bio-input-intelligence/GUIDE.md) | Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, synthetic NPK offset %, yield stability, net margin (`USD/ha`) |
+| **2. Livestock & Pasture** | [`pasture-livestock-monitor/`](pasture-livestock-monitor/GUIDE.md) | Forage dry matter (`kg DM/ha`), post-grazing recovery, `UGG/ha` carrying capacity, `OVERGRAZED` / `RECOVERING` / `READY_FOR_ROTATION` |
+| **3. Tree & Orchard Alerts** | [`tree-orchard-alerts/`](tree-orchard-alerts/GUIDE.md) | Z-score and sudden-dip detection, georeferenced `LOW` / `WATCH` / `CRITICAL` pins |
+| **4. Drone & VRT** | [`drone-analytics-pipeline/`](drone-analytics-pipeline/GUIDE.md) | `CHM = DSM − DTM`, stands/gaps, `TWI`, K-means zones (`k=3..5`), GPKG/SHP/ISO-XML |
+
+## Shared governance
+
+- [`core/crs_governance.py`](core/crs_governance.py) — `EPSG:4326` storage and
+  automatic local UTM projection for metric area, distance, volume, and terrain.
+- [`core/quality_gates.py`](core/quality_gates.py) — `>=95%` cloud-free optical
+  scene gate, rejection ledger, and `[COMPLETE]` / `[PARTIAL]` / `[UNAVAILABLE]`
+  coverage badges.
+- [`core/fixture_factory.py`](core/fixture_factory.py) — committed fixtures and
+  temporary synthetic drone GeoTIFFs.
+
+Details:
+
+- [`references/data-contracts.md`](references/data-contracts.md)
+- [`references/agronomic-formulas.md`](references/agronomic-formulas.md)
+- [`references/crs-and-quality-gates.md`](references/crs-and-quality-gates.md)
+
+## Install
+
+The runtime virtual environment already provides pandas, numpy, geopandas,
+rasterio, scipy, and pyogrio. Add the dashboard extras:
 
 ```bash
-PY="${DATA_PIPELINE_DATA_ROOT:-$HOME/my-farm-advisor-runtime}/data-pipeline/.venv/bin/python"
+export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r \
+  my-farm-advisor/innovatech-bio/requirements.txt
+```
+
+`requirements.txt` adds `streamlit>=1.68,<2`, `plotly>=7.2,<8`, and
+`scikit-learn>=1.5,<2`.
+
+## Run the dashboard
+
+```bash
+"${PY}" -m streamlit run \
+  my-farm-advisor/innovatech-bio/app/innovatech_app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
+```
+
+Open `http://localhost:8501` locally, or forward port `8501` from the Coder
+dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Bio-Input ROI**,
+**Pasture & Livestock**, **Orchard Alerts**, **Drone & VRT**, **Suite Report**.
+
+The sidebar switches between the bundled fixtures and a runtime folder that
+contains the same filenames.
+
+## Run each pillar
+
+```bash
+# Pillar 1 + 2
+"${PY}" -m unittest discover -s my-farm-advisor/innovatech-bio/tests -v
+
+# Pillar 4 end-to-end demo (writes GPKG, SHP, ISO-XML, CSV)
+"${PY}" my-farm-advisor/innovatech-bio/drone-analytics-pipeline/src/run_vrt_demo.py \
+  --output-dir my-farm-advisor/innovatech-bio/examples/output/vrt_demo --k 3
+```
+
+## Repository layout
+
+```text
+innovatech-bio/
+├── SKILL.md, README.md, INDEX.md, AGENTS.md
+├── requirements.txt
+├── core/                    # CRS governance, quality gates, fixture factory
+├── bio-input-intelligence/  # Pillar 1
+├── pasture-livestock-monitor/  # Pillar 2
+├── tree-orchard-alerts/     # Pillar 3
+├── drone-analytics-pipeline/  # Pillar 4
+├── app/innovatech_app.py    # Unified Streamlit + Plotly dashboard
+├── references/              # Data contracts, formulas, CRS policy
+├── examples/
+│   ├── fixtures/            # Committed <100 KB deterministic samples
+│   └── output/.gitignore    # Heavy exports stay untracked
+└── tests/                   # 19 unit/integration tests
+```
+
+## Guardrails
+
+- Storage and web maps are `EPSG:4326`; metric work is local UTM.
+- Optical scenes below 95% cloud-free are rejected and logged, never imputed.
+- Partial coverage is badged and never reported as a farm-wide average.
+- Heavy rasters, orthomosaics, GeoPackages, Shapefiles, and ISO-XML payloads are
+  gitignored; synthetic test rasters are generated in temporary directories.
+- CSSI/ROI/pasture/orchard outputs are screening diagnostics, not certifications.
+- The drone dashboard uses synthetic demo rasters until real flight data is
+  supplied through the runtime contract.
+
+## Validation
+
+```bash
 "${PY}" -m unittest discover -s my-farm-advisor/innovatech-bio/tests -v
 ./scripts/validate.sh
 ```

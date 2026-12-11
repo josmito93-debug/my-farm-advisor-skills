@@ -6,6 +6,7 @@ Use this umbrella index to route into the major farm workflows. Start from the a
 - [Data Sources](data-sources/INDEX.md) - rebuilds, reporting, and data-pipeline orchestration
 - [Grower Web Map](data-pipeline/grower-web-map/INDEX.md) - interactive HTML maps from real field boundary polygons
 - [EDA](eda/INDEX.md) - exploratory analysis, comparisons, and visualization
+- [InnovaTech Bio](innovatech-bio/INDEX.md) - biofertilizer trial ROI, pasture `UGG/ha`, orchard early-warning alerts, and drone VRT prescriptions
 - [Field Management](field-management/INDEX.md) - boundaries, sampling, and headlands
 - [Imagery](imagery/INDEX.md) - Landsat and Sentinel-2 guides
 - [Soil](soil/INDEX.md) - SSURGO, posters, and CDL

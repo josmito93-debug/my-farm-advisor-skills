@@ -32,6 +32,7 @@ Open the subtree index that matches the request:
 - [Data Sources](data-sources/INDEX.md)
 - [Grower Web Map](data-pipeline/grower-web-map/INDEX.md)
 - [EDA](eda/INDEX.md)
+- [InnovaTech Bio Suite](innovatech-bio/INDEX.md)
 - [Field Management](field-management/INDEX.md)
 - [Imagery](imagery/INDEX.md)
 - [Soil](soil/INDEX.md)
@@ -50,6 +51,9 @@ Open the subtree index that matches the request:
 - Use **Terrain** for DEM source policy, elevation provenance, and terrain derivatives.
 - Use **EDA** for exploration, comparisons, correlations, visualization, time series, single-field
   season NDVI + weather storylines, and the grower-level KPI/map/climate/soil/canopy dashboard.
+- Use **InnovaTech Bio** for microbial biofertilizer trial ROI and synthetic NPK offsets, rotational
+  pasture (`potreros`) forage/`UGG/ha` alerts, tree/orchard early-warning pins, and drone CHM/TWI/VRT
+  prescriptions.
 - Use **Data Sources** for canonical data rebuilds and farm-level intelligence reporting.
 - Use **Strategy** for maturity planning and crop-strategy decisions.
 - Use **Weather** for NASA POWER weather acquisition and downstream farm weather analysis.

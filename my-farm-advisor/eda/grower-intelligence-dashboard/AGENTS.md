@@ -34,7 +34,7 @@ policy from this subskill.
 - Use a token-free Plotly basemap (`open-street-map`).
 - Keep the palette and KPI card markup in `src/theme.py`.
 - Generated data packages stay under `examples/output/` and are gitignored
-  except the lightweight preview PNG and the all-grower KPI summary CSV.
+  except the lightweight preview PNG and the KPI summary CSVs.
 - Do not commit runtime data, raw rasters, or geoadmin payloads.
 
 ## Command runbook

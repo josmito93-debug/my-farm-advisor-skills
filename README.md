@@ -705,6 +705,42 @@ DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime \
 ./scripts/validate.sh
 ```
 
+## InnovaTech Bio Commercial Extension
+
+[`my-farm-advisor/innovatech-bio/`](my-farm-advisor/innovatech-bio/README.md) adds
+a commercial digital intelligence suite for **InnovaTech Bio**
+(`https://www.innovatechbio.com`) across four operational pillars:
+
+| Pillar | What it does |
+| --- | --- |
+| **Biofertilizer Trial & ROI** | Joins `yield_comparison.json` to trial boundaries, compares Treated vs. Control `NDVI`/`NDRE`/`EVI` AUC, and computes synthetic NPK offset %, yield stability, and net margin (`USD/ha`) |
+| **Livestock & Pasture (`potreros`)** | *Brachiaria*, *Panicum*, *Cynodon*, and *Lolium* forage dry matter (`kg DM/ha`), post-grazing recovery, and `UGG/ha` stocking alerts with inoculated vs. untreated comparison |
+| **Tree & Orchard Alerts** | Sub-parcel and individual crown `NDVI`/`NDRE`/`NDWI`/`NDMI` Z-score dip detection with georeferenced `LOW`/`WATCH`/`CRITICAL` pins |
+| **Drone & VRT** | `CHM = DSM − DTM`, stand/gap detection, `TWI`, K-means zones (`k=3..5`), and `GeoPackage`/`Shapefile`/`ISO-XML` prescriptions |
+
+Shared governance enforces `EPSG:4326` storage with local UTM metrics, a
+`>=95%` cloud-free optical scene gate, and explicit coverage badges. The suite
+runs on bundled lightweight fixtures and reads a runtime folder with the same
+filenames.
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r my-farm-advisor/innovatech-bio/requirements.txt
+"${PY}" -m streamlit run \
+  my-farm-advisor/innovatech-bio/app/innovatech_app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
+```
+
+Forward port `8501` from the Coder dashboard or VS Code **Ports** panel when
+running in a remote workspace. Tests and the drone VRT demo:
+
+```bash
+"${PY}" -m unittest discover -s my-farm-advisor/innovatech-bio/tests -v
+"${PY}" my-farm-advisor/innovatech-bio/drone-analytics-pipeline/src/run_vrt_demo.py \
+  --output-dir my-farm-advisor/innovatech-bio/examples/output/vrt_demo --k 3
+```
+
 ## Repository layout
 
 ```text

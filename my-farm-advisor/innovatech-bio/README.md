@@ -107,7 +107,8 @@ SSURGO soil, and DEM terrain into all four pillars:
 
 Coverage captions report exact counts, e.g. `Soil SSURGO 3/10 fields`,
 `NDVI 3/10 fields`, `DEM/TWI 3/10 fields`, `Cloud-free scenes 180/221`.
-Switching growers updates all six tabs live.
+Switching growers updates all six tabs live. Rejected optical scenes are kept in the audit expanders
+with date, field, cloud-free %, and rejection reason.
 
 ```bash
 export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime

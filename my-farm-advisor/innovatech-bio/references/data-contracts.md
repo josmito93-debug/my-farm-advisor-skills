@@ -202,7 +202,8 @@ writes inside the runtime tree.
 
 Scene manifests supply `cloud_cover`; `cloud_free_pct = 100 − cloud_cover` must be
 `>= 95.0` or the scene is logged as rejected. Duplicate dates prefer Sentinel
-over Landsat.
+over Landsat. Rejected rows retain field, date, source, cloud-free %, and the rejection
+reason, and surface in every tab's rejected-scene audit expander.
 
 ### Pillar mapping
 

@@ -359,6 +359,7 @@ class RuntimeGrowerBundle:
     soil: pd.DataFrame
     coverage: dict[str, qg.CoverageBadge]
     cloud_stats: dict[str, int]
+    scenes_rejected: pd.DataFrame = field(default_factory=pd.DataFrame)
     warnings: list[str] = field(default_factory=list)
     boundary_paths: dict[str, Path] = field(default_factory=dict)
     dem_paths: dict[str, Path] = field(default_factory=dict)
@@ -515,7 +516,9 @@ def load_grower(grower_slug: str, pipeline_root: str | Path | None = None) -> Ru
         scenes = scenes.dropna(subset=["date"]).sort_values(["field_id", "date"]).reset_index(drop=True)
         for _, row in scenes.iterrows():
             if float(row["cloud_free_pct"]) < qg.MIN_CLOUD_FREE_PCT:
-                rejected_scenes.append(row.to_dict())
+                rejected_scenes.append(
+                    {**row.to_dict(), "reason": f"cloud_free_pct < {qg.MIN_CLOUD_FREE_PCT:.1f}%"}
+                )
                 continue
             ndvi = _zonal_ndvi(Path(row["ndvi_path"]))
             if ndvi is None:
@@ -541,6 +544,10 @@ def load_grower(grower_slug: str, pipeline_root: str | Path | None = None) -> Ru
             columns=["field_id", "date", "doy", "year", "ndvi", "evi", "ndre", "ndmi", "cloud_free_pct", "source"]
         )
     scenes_rejected = pd.DataFrame(rejected_scenes)
+    if scenes_rejected.empty:
+        scenes_rejected = pd.DataFrame(
+            columns=["field_id", "date", "source", "cloud_free_pct", "ndvi_path", "reason"]
+        )
     for field_id, group in scenes_accepted.groupby("field_id") if not scenes_accepted.empty else []:
         group = group.sort_values("date")
         aucs: list[float] = []
@@ -613,6 +620,7 @@ def load_grower(grower_slug: str, pipeline_root: str | Path | None = None) -> Ru
         soil=soil,
         coverage=coverage,
         cloud_stats=cloud_stats,
+        scenes_rejected=scenes_rejected,
         warnings=warnings,
         boundary_paths=boundary_paths,
         dem_paths=dem_paths,
@@ -702,18 +710,26 @@ def build_trial(bundle: RuntimeGrowerBundle) -> tuple[ye.TrialEvaluationBundle, 
         zones_df=zones,
         zones_gdf=zones_gdf,
         scenes_accepted=bundle.scenes,
-        scenes_rejected=pd.DataFrame(),
+        scenes_rejected=bundle.scenes_rejected,
         paired_replicates=paired,
         baci_fields=[],
         coverage_badge=qg.build_coverage_badge("Runtime trial zones", set(zones_gdf["zone_id"]), set(zones["zone_id"]), "zones", qualifying_note="observational paired-field cohorts"),
         scene_gate=qg.SceneQualityGateResult(
             accepted=bundle.scenes,
-            rejected=pd.DataFrame(),
+            rejected=bundle.scenes_rejected,
             total_scenes=bundle.cloud_stats["total_scenes"],
             accepted_scenes=bundle.cloud_stats["accepted_scenes"],
             rejected_scenes=bundle.cloud_stats["rejected_scenes"],
             min_cloud_free_pct=qg.MIN_CLOUD_FREE_PCT,
-            rejection_ledger=[],
+            rejection_ledger=[
+                {
+                    "field_id": row.get("field_id"),
+                    "date": str(row.get("date")),
+                    "cloud_free_pct": row.get("cloud_free_pct"),
+                    "reason": row.get("reason", f"cloud_free_pct < {qg.MIN_CLOUD_FREE_PCT:.1f}%"),
+                }
+                for _, row in bundle.scenes_rejected.iterrows()
+            ],
         ),
         warnings=bundle.warnings,
     )
@@ -824,12 +840,12 @@ def build_pasture(bundle: RuntimeGrowerBundle) -> pm.PastureMonitorBundle:
         paddocks_gdf=paddocks_gdf,
         paddocks_summary=summary,
         timeseries_accepted=scenes,
-        timeseries_rejected=pd.DataFrame(),
+        timeseries_rejected=bundle.scenes_rejected,
         treatment_comparison=pm._compare_paddock_treatments(summary),  # noqa: SLF001
         coverage_badge=coverage,
         scene_gate=qg.SceneQualityGateResult(
             accepted=scenes,
-            rejected=pd.DataFrame(),
+            rejected=bundle.scenes_rejected,
             total_scenes=bundle.cloud_stats["total_scenes"],
             accepted_scenes=bundle.cloud_stats["accepted_scenes"],
             rejected_scenes=bundle.cloud_stats["rejected_scenes"],
@@ -896,7 +912,9 @@ def build_orchard(bundle: RuntimeGrowerBundle) -> oa.OrchardAlertBundle:
         scenes["canopy_cover_pct"] = (scenes["ndvi"] * 100).clip(lower=0, upper=100)
     else:
         scenes = pd.DataFrame(columns=["unit_id", "date", "ndvi", "ndre", "ndwi", "ndmi", "canopy_cover_pct", "cloud_free_pct"])
-    return oa.evaluate_orchard_timeseries(fields, scenes)
+    result = oa.evaluate_orchard_timeseries(fields, scenes)
+    result.rejected_timeseries = bundle.scenes_rejected
+    return result
 
 
 def build_drone_stack(bundle: RuntimeGrowerBundle, field_id: str, workdir: str | Path) -> dict[str, Any]:
@@ -937,6 +955,8 @@ def combine_bundles(bundles: list[RuntimeGrowerBundle]) -> RuntimeGrowerBundle:
         geometry="geometry",
         crs="EPSG:4326",
     )
+    rejected_frames = [b.scenes_rejected for b in bundles if not b.scenes_rejected.empty]
+    scenes_rejected = pd.concat(rejected_frames, ignore_index=True) if rejected_frames else pd.DataFrame()
     non_empty_scenes = [b.scenes for b in bundles if not b.scenes.empty]
     if non_empty_scenes:
         scenes = pd.concat(non_empty_scenes, ignore_index=True)
@@ -976,6 +996,7 @@ def combine_bundles(bundles: list[RuntimeGrowerBundle]) -> RuntimeGrowerBundle:
         soil=soil,
         coverage=coverage,
         cloud_stats=cloud,
+        scenes_rejected=scenes_rejected,
         warnings=warnings,
         boundary_paths=boundary_paths,
         dem_paths=dem_paths,

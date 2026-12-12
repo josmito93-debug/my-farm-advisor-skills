@@ -858,6 +858,14 @@ def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any, 
 # ---------------------------------------------------------------------------
 # Header, data source, tabs
 # ---------------------------------------------------------------------------
+runtime_root: Path | None = None
+runtime_growers: list[dict[str, Any]] = []
+try:
+    runtime_root = ra.resolve_pipeline_root()
+    runtime_growers = ra.discover_growers(runtime_root)
+except Exception:  # pragma: no cover - environment dependent
+    runtime_root = None
+
 head_left, head_right = st.columns([0.62, 0.38], vertical_alignment="center")
 with head_left:
     st.title("InnovaTech Bio — Precision Intelligence Suite")
@@ -867,21 +875,23 @@ with head_right:
         "Data source",
         ["Sample Fixtures", "Runtime Data"],
         horizontal=True,
+        index=1 if runtime_growers else 0,
+        help="Runtime Data uses the real grower fields from DATA_PIPELINE_DATA_ROOT.",
     )
 
 runtime_bundle: Any | None = None
 if source == "Runtime Data":
-    try:
-        pipeline_root = ra.resolve_pipeline_root()
-        growers = ra.discover_growers(pipeline_root)
-    except Exception as exc:  # pragma: no cover - environment dependent
-        st.error(f"Runtime data unavailable: {exc}")
+    pipeline_root = runtime_root
+    growers = runtime_growers
+    if pipeline_root is None or not growers:
+        st.error("Runtime data unavailable. Set DATA_PIPELINE_DATA_ROOT or switch to Sample Fixtures.")
         st.stop()
     if not growers:
         st.error(f"No growers with field boundaries found under {pipeline_root}.")
         st.stop()
     options = ["All Growers"] + [grower["grower_slug"] for grower in growers]
-    grower_choice = st.selectbox("Grower / Farm", options)
+    default_index = options.index("il-grower") if "il-grower" in options else 0
+    grower_choice = st.selectbox("Grower / Farm", options, index=default_index)
     slugs = tuple(g["grower_slug"] for g in growers) if grower_choice == "All Growers" else (grower_choice,)
     try:
         suite = load_runtime_suite(str(pipeline_root), slugs)

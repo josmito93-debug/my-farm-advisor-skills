@@ -50,6 +50,7 @@ import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
 from core import map_helpers as mh  # noqa: E402
+from core import i18n as tr  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
 import yield_eval as ye  # noqa: E402
@@ -161,7 +162,7 @@ def metric_row(cards: list[dict[str, Any]]) -> None:
         )
 
 
-def callout(tone: str, text: str) -> None:
+def callout(tone: str, text: str, lang: str = "en") -> None:
     """Native Streamlit callout. tone: success | info | warning | error."""
     renderer = {
         "success": st.success,
@@ -169,7 +170,7 @@ def callout(tone: str, text: str) -> None:
         "warning": st.warning,
         "error": st.error,
     }.get(tone, st.info)
-    renderer(f"**Today's field decision.** {text}")
+    renderer(tr.t(lang, "callout_prefix") + text)
 
 
 def section(title: str, caption: str = "") -> None:
@@ -334,22 +335,37 @@ def ranked_bar(
 # ---------------------------------------------------------------------------
 # Pillar views
 # ---------------------------------------------------------------------------
-def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any) -> None:
+def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any, lang: str = "en") -> None:
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
 
     metric_row(
         [
-            {"label": "Synthetic NPK saved", "value": f"{roi.synthetic_npk_offset_pct:.1f}%", "delta": f"{roi.synthetic_npk_offset_kg_ha:.0f} kg/ha less", "help": "Fertilizante sintético ahorrado"},
-            {"label": "Bio net margin", "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha", "delta": f"ROI {roi.bio_input_roi_pct:.0f}%", "help": "Margen neto del bioinsumo"},
             {
-                "label": "Coolest paddock",
-                "value": str(coolest["paddock_id"]) if coolest is not None else "n/a",
-                "delta": f"{coolest['cooling_advantage_c']:+.1f} °C vs ranch" if coolest is not None else None,
-                "help": "Potrero más fresco",
+                "label": tr.t(lang, "metric_npk_saved"),
+                "value": f"{roi.synthetic_npk_offset_pct:.1f}%",
+                "delta": tr.t(lang, "kg_ha_less", n=f"{roi.synthetic_npk_offset_kg_ha:.0f}"),
+                "help": tr.t(lang, "help_npk_saved"),
             },
-            {"label": "Orchard alerts", "value": str(len(alerts)), "delta": f"{critical} critical" if critical else "no critical", "help": "Alertas del huerto"},
+            {
+                "label": tr.t(lang, "metric_bio_net_margin"),
+                "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha",
+                "delta": f"ROI {roi.bio_input_roi_pct:.0f}%",
+                "help": tr.t(lang, "help_bio_net_margin"),
+            },
+            {
+                "label": tr.t(lang, "metric_coolest_paddock"),
+                "value": str(coolest["paddock_id"]) if coolest is not None else tr.t(lang, "n_a"),
+                "delta": f"{coolest['cooling_advantage_c']:+.1f} °C {tr.t(lang, 'vs_ranch')}" if coolest is not None else None,
+                "help": tr.t(lang, "help_coolest_paddock"),
+            },
+            {
+                "label": tr.t(lang, "metric_orchard_alerts"),
+                "value": str(len(alerts)),
+                "delta": tr.t(lang, "critical_delta", n=critical) if critical else tr.t(lang, "no_critical"),
+                "help": tr.t(lang, "help_orchard_alerts"),
+            },
         ]
     )
 
@@ -358,23 +374,29 @@ def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any
         tone = "error" if thermal.peak_level == "SEVERE_STRESS" else "warning"
         callout(
             tone,
-            f"Heat wave building to THI {thermal.peak_thi:.0f}. Move the herd into "
-            f"**{top['paddock_id']}** ({top['thermal_comfort_score']:.0f}/100, "
-            f"{top['cooling_advantage_c']:+.1f} °C cooler) before the first THI ≥ 72 day.",
+            tr.t(
+                lang,
+                "callout_heatwave",
+                thi=thermal.peak_thi,
+                paddock=top["paddock_id"],
+                score=top["thermal_comfort_score"],
+                cool=top["cooling_advantage_c"],
+            ),
+            lang,
         )
     elif thermal is not None:
-        callout("info", "No heat wave in the 7-day forecast. Keep the normal rotation and re-check the THI strip tomorrow.")
+        callout("info", tr.t(lang, "callout_no_heatwave"), lang)
     else:
-        callout("warning", "Thermal layer not found for this data source. Add pasture_heat_forecast_sample.csv to enable heat-refuge guidance.")
+        callout("warning", tr.t(lang, "callout_thermal_missing"), lang)
 
-    section("Coolest paddocks right now", "65% map · 35% ranking")
+    section(tr.t(lang, "section_coolest"), tr.t(lang, "map_rank_caption"))
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
         if thermal is not None:
             fig = polygon_map(
                 thermal.paddocks,
                 "thermal_comfort_score",
-                "Thermal comfort (0–100)",
+                tr.t(lang, "map_title_thermal"),
                 colorscale="RdYlGn",
                 hover_data=hover_spec(thermal.paddocks, {"thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"}),
             )
@@ -383,33 +405,44 @@ def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any
     with rank_col:
         if thermal is not None:
             top = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).head(5)
-            chart(ranked_bar(top, "paddock_id", "thermal_comfort_score", "Top coolest", suffix="/100", colorscale="RdYlGn"))
+            chart(ranked_bar(top, "paddock_id", "thermal_comfort_score", tr.t(lang, "chart_top_coolest"), suffix="/100", colorscale="RdYlGn"))
 
-    with st.expander("Coverage & data quality audit"):
+    with st.expander(tr.t(lang, "expander_coverage_audit")):
         coverage = pd.DataFrame(
             [
-                {"Pillar": "Biofertilizer Trial & ROI", "Coverage": trial.coverage_badge.format_badge()},
-                {"Pillar": "Pasture & Livestock", "Coverage": pasture.coverage_badge.format_badge()},
-                {"Pillar": "Herd thermal comfort", "Coverage": thermal.badges["score"].format_badge() if thermal else "unavailable"},
-                {"Pillar": "Tree & Orchard", "Coverage": orchard.coverage_badge.format_badge()},
-                {"Pillar": "Drone & VRT", "Coverage": "[DEMO] Synthetic rasters · real flight data required"},
+                {"Pillar": tr.t(lang, "pillar_trial_roi"), "Coverage": tr.localized_badge(trial.coverage_badge, lang)},
+                {"Pillar": tr.t(lang, "pillar_pasture"), "Coverage": tr.localized_badge(pasture.coverage_badge, lang)},
+                {
+                    "Pillar": tr.t(lang, "pillar_herd_thermal"),
+                    "Coverage": tr.localized_badge(thermal.badges["score"], lang) if thermal else tr.t(lang, "unavailable"),
+                },
+                {"Pillar": tr.t(lang, "pillar_tree_orchard"), "Coverage": tr.localized_badge(orchard.coverage_badge, lang)},
+                {"Pillar": tr.t(lang, "pillar_drone_vrt"), "Coverage": tr.t(lang, "drone_coverage_demo")},
             ]
         )
+        coverage = coverage.rename(columns={"Pillar": tr.t(lang, "col_pillar"), "Coverage": tr.t(lang, "col_coverage")})
         show_table(coverage)
-        st.caption("Optical metrics only use scenes with ≥95% cloud-free pixels; partial coverage is never extrapolated.")
+        st.caption(tr.t(lang, "coverage_note"))
 
 
-def view_bioinput(bundle: Any, roi: Any, runtime: bool = False) -> None:
-    st.caption(bundle.coverage_badge.format_badge())
+def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en") -> None:
+    st.caption(tr.localized_badge(bundle.coverage_badge, lang))
     if runtime:
-        st.caption(
-            "Runtime mode: fields are paired within the same crop into deterministic treated/control cohorts. "
-            "Yield is a CDL + NDVI baseline proxy; this is an observational comparison, not a randomized trial."
-        )
-    with st.expander("Adjust economics (optional)"):
+        st.caption(tr.t(lang, "runtime_bio_note"))
+    with st.expander(tr.t(lang, "expander_adjust")):
         c1, c2 = st.columns(2)
-        bio_cost = c1.number_input("Bio-input cost (USD/ha)", min_value=0.0, value=float(roi.bio_input_cost_usd_ha), step=1.0)
-        crop_price = c2.number_input("Crop price override (USD/ton, 0 = protocol)", min_value=0.0, value=0.0, step=5.0)
+        bio_cost = c1.number_input(
+            tr.t(lang, "input_bio_cost"),
+            min_value=0.0,
+            value=float(roi.bio_input_cost_usd_ha),
+            step=1.0,
+        )
+        crop_price = c2.number_input(
+            tr.t(lang, "input_crop_price"),
+            min_value=0.0,
+            value=0.0,
+            step=5.0,
+        )
     roi = rc.evaluate_trial_roi(
         bundle,
         override_bio_cost_usd_ha=bio_cost,
@@ -418,10 +451,30 @@ def view_bioinput(bundle: Any, roi: Any, runtime: bool = False) -> None:
 
     metric_row(
         [
-            {"label": "Synthetic NPK saved", "value": f"{roi.synthetic_npk_offset_pct:.1f}%", "delta": f"{roi.synthetic_npk_offset_kg_ha:.0f} kg/ha", "help": "Fertilizante sintético ahorrado"},
-            {"label": "Fertilizer savings", "value": f"${roi.fertilizer_cost_savings_usd_ha:,.0f}/ha", "delta": "input cost avoided", "help": "Ahorro en fertilizante"},
-            {"label": "Yield lift", "value": f"{roi.mean_yield_delta_pct:.1f}%", "delta": f"{roi.mean_yield_delta_ton_ha:+.2f} t/ha", "help": "Aumento de rendimiento"},
-            {"label": "Net margin", "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha", "delta": f"ROI {roi.bio_input_roi_pct:.0f}%", "help": "Margen neto por hectárea"},
+            {
+                "label": tr.t(lang, "metric_npk_saved"),
+                "value": f"{roi.synthetic_npk_offset_pct:.1f}%",
+                "delta": f"{roi.synthetic_npk_offset_kg_ha:.0f} kg/ha",
+                "help": tr.t(lang, "help_npk_saved"),
+            },
+            {
+                "label": tr.t(lang, "metric_fertilizer_savings"),
+                "value": f"${roi.fertilizer_cost_savings_usd_ha:,.0f}/ha",
+                "delta": tr.t(lang, "delta_input_cost_avoided"),
+                "help": tr.t(lang, "help_fertilizer_savings"),
+            },
+            {
+                "label": tr.t(lang, "metric_yield_lift"),
+                "value": f"{roi.mean_yield_delta_pct:.1f}%",
+                "delta": f"{roi.mean_yield_delta_ton_ha:+.2f} t/ha",
+                "help": tr.t(lang, "help_yield_lift"),
+            },
+            {
+                "label": tr.t(lang, "metric_net_margin"),
+                "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha",
+                "delta": f"ROI {roi.bio_input_roi_pct:.0f}%",
+                "help": tr.t(lang, "help_net_margin_ha"),
+            },
         ]
     )
 
@@ -429,62 +482,69 @@ def view_bioinput(bundle: Any, roi: Any, runtime: bool = False) -> None:
     if roi.net_margin_delta_usd_ha >= 0:
         callout(
             "success",
-            f"The protocol pays back on the paired baseline. Strongest cohort: **{best['crop']}** at "
-            f"**+${best['net_margin_delta_usd_ha']:,.0f}/ha** (NPK −{roi.synthetic_npk_offset_pct:.1f}%, "
-            f"yield {best['delta_yield_pct']:+.1f}%). Stress resilience: "
-            f"{roi.stress_resilience_rating.replace('_', ' ').lower()}.",
+            tr.t(
+                lang,
+                "callout_protocol_pays",
+                crop=best["crop"],
+                net=best["net_margin_delta_usd_ha"],
+                npk=roi.synthetic_npk_offset_pct,
+                yield_delta=best["delta_yield_pct"],
+                resilience=roi.stress_resilience_rating.replace("_", " ").lower(),
+            ),
+            lang,
         )
     else:
         callout(
             "warning",
-            f"Input savings do not yet offset the yield gap in this window (net "
-            f"**${roi.net_margin_delta_usd_ha:,.0f}/ha**, yield {roi.mean_yield_delta_pct:+.1f}%). "
-            f"Keep NPK −{roi.synthetic_npk_offset_pct:.1f}% as a scenario, confirm with a replicated strip trial "
-            "before scaling the protocol.",
+            tr.t(
+                lang,
+                "callout_input_gap",
+                net=roi.net_margin_delta_usd_ha,
+                yield_delta=roi.mean_yield_delta_pct,
+                npk=roi.synthetic_npk_offset_pct,
+            ),
+            lang,
         )
 
-    section("Trial zones", "65% map · 35% net margin ranking")
+    section(tr.t(lang, "section_trial_zones"), tr.t(lang, "map_rank_margin"))
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
         fig = polygon_map(
             bundle.zones_gdf,
             "yield_ton_ha",
-            "Trial yield (t/ha)",
+            tr.t(lang, "map_title_trial_yield"),
             colorscale="YlOrRd",
             hover_data=hover_spec(bundle.zones_gdf, {"yield_ton_ha": ":.2f", "treatment": True, "crop": True, "replicate": True}),
         )
         if fig is not None:
             chart(fig)
         else:
-            st.info("No spatial boundaries matched the trial zones.")
+            st.info(tr.t(lang, "info_no_boundaries"))
     with rank_col:
-        chart(ranked_bar(roi.replicate_economics, "treated_zone_id", "net_margin_delta_usd_ha", "Net margin by replicate", suffix=" USD/ha", colorscale="RdYlGn"))
+        chart(ranked_bar(roi.replicate_economics, "treated_zone_id", "net_margin_delta_usd_ha", tr.t(lang, "chart_net_margin_replicate"), suffix=" USD/ha", colorscale="RdYlGn"))
 
-    with st.expander("Replicate economics audit"):
+    with st.expander(tr.t(lang, "expander_replicate_audit")):
         show_table(roi.replicate_economics)
-    with st.expander("Zone AUC & yield detail"):
+    with st.expander(tr.t(lang, "expander_zone_auc")):
         show_table(bundle.zones_df)
-    with st.expander("Rejected optical scenes (≥95% cloud gate)"):
+    with st.expander(tr.t(lang, "expander_rejected_gate")):
         if bundle.scenes_rejected.empty:
-            st.success("No scenes rejected.")
+            st.success(tr.t(lang, "success_no_scenes_rejected"))
         else:
             show_table(bundle.scenes_rejected)
-    with st.expander("Downloads"):
-        st.download_button("Trial metrics (CSV)", bundle.zones_df.to_csv(index=False).encode(), "innovatech_bio_trial_metrics.csv", "text/csv")
-        st.download_button("ROI summary (JSON)", json.dumps(roi.to_dict(), indent=2).encode(), "innovatech_bio_roi_summary.json", "application/json")
+    with st.expander(tr.t(lang, "downloads")):
+        st.download_button(tr.t(lang, "download_trial_csv"), bundle.zones_df.to_csv(index=False).encode(), "innovatech_bio_trial_metrics.csv", "text/csv")
+        st.download_button(tr.t(lang, "download_roi_json"), json.dumps(roi.to_dict(), indent=2).encode(), "innovatech_bio_roi_summary.json", "application/json")
 
 
-def view_pasture(pasture: Any, thermal: Any | None) -> None:
+def view_pasture(pasture: Any, thermal: Any | None, lang: str = "en") -> None:
     summary = pasture.paddocks_summary
     if summary.empty:
-        st.warning(
-            "No paddock has cloud-free forage scenes. Weather-only thermal status is shown below; "
-            "forage, biomass, and grazing metrics are unavailable for this grower."
-        )
+        st.warning(tr.t(lang, "warn_no_paddock_scenes"))
 
-    st.caption(pasture.coverage_badge.format_badge())
+    st.caption(tr.localized_badge(pasture.coverage_badge, lang))
     if thermal is not None:
-        st.caption(" · ".join(badge.format_badge() for badge in thermal.badges.values()))
+        st.caption(" · ".join(tr.localized_badge(badge, lang) for badge in thermal.badges.values()))
     ready = int((summary["rotation_status"] == "READY_FOR_ROTATION").sum()) if not summary.empty else 0
     over = int((summary["rotation_status"] == "OVERGRAZED").sum()) if not summary.empty else 0
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
@@ -492,19 +552,29 @@ def view_pasture(pasture: Any, thermal: Any | None) -> None:
     metric_row(
         [
             {
-                "label": "Herd heat stress",
-                "value": thermal.current_level.replace("_", " ").title() if thermal else "n/a",
-                "delta": f"THI {thermal.current_thi:.0f} now" if thermal else None,
-                "help": "Estrés térmico del ganado",
+                "label": tr.t(lang, "metric_herd_heat_stress"),
+                "value": tr.term(lang, thermal.current_level) if thermal else tr.t(lang, "n_a"),
+                "delta": tr.t(lang, "delta_thi_now", thi=thermal.current_thi) if thermal else None,
+                "help": tr.t(lang, "help_herd_heat_stress"),
             },
             {
-                "label": "Coolest paddock",
-                "value": str(coolest["paddock_id"]) if coolest is not None else "n/a",
+                "label": tr.t(lang, "metric_coolest_paddock"),
+                "value": str(coolest["paddock_id"]) if coolest is not None else tr.t(lang, "n_a"),
                 "delta": f"{coolest['cooling_advantage_c']:+.1f} °C" if coolest is not None else None,
-                "help": "Potrero más fresco",
+                "help": tr.t(lang, "help_coolest_paddock"),
             },
-            {"label": "Ready to graze", "value": f"{ready}/{len(summary)}", "delta": "rotation-ready", "help": "Listos para pastoreo"},
-            {"label": "Overgrazed", "value": str(over), "delta": "rest required" if over else "none", "help": "Sobre-pastoreados"},
+            {
+                "label": tr.t(lang, "metric_ready_to_graze"),
+                "value": f"{ready}/{len(summary)}",
+                "delta": tr.t(lang, "delta_rotation_ready"),
+                "help": tr.t(lang, "help_ready_to_graze"),
+            },
+            {
+                "label": tr.t(lang, "metric_overgrazed"),
+                "value": str(over),
+                "delta": tr.t(lang, "delta_rest_required") if over else tr.t(lang, "none"),
+                "help": tr.t(lang, "help_overgrazed"),
+            },
         ]
     )
 
@@ -512,28 +582,48 @@ def view_pasture(pasture: Any, thermal: Any | None) -> None:
         top = thermal.refuges.iloc[0]
         callout(
             "error" if thermal.peak_level == "SEVERE_STRESS" else "warning",
-            f"Open **{top['paddock_id']}** first: comfort **{top['thermal_comfort_score']:.0f}/100**, "
-            f"about **{top['cooling_advantage_c']:+.1f} °C** versus the ranch mean, "
-            f"{top['grazeable_dm_kg_ha']:,.0f} kg DM/ha grazeable. Peak THI reaches {thermal.peak_thi:.0f} "
-            f"({thermal.peak_level.replace('_', ' ').lower()}).",
+            tr.t(
+                lang,
+                "callout_open_first",
+                paddock=top["paddock_id"],
+                score=top["thermal_comfort_score"],
+                cool=top["cooling_advantage_c"],
+                dm=top["grazeable_dm_kg_ha"],
+                thi=thermal.peak_thi,
+                level=tr.term(lang, thermal.peak_level).lower(),
+            ),
+            lang,
         )
     elif thermal is not None:
-        callout("info", "No THI ≥ 72 in the 7-day forecast. Follow the normal rest period and re-check the strip tomorrow.")
+        callout("info", tr.t(lang, "callout_no_thi"), lang)
 
-    section("Paddock canvas", "switch layer · 65% map · 35% ranking")
-    layer_options = ["Thermal Comfort 0–100", "Tree Shade %", "Pasture Moisture NDMI", "Grazeable Biomass"]
-    layer = st.segmented_control("Map layer", options=layer_options, default="Thermal Comfort 0–100")
+    section(tr.t(lang, "section_paddock_canvas"), tr.t(lang, "caption_switch_layer"))
+    layer_keys = ["thermal", "shade", "ndmi", "biomass"]
+    layer_labels = {
+        "thermal": tr.t(lang, "layer_thermal"),
+        "shade": tr.t(lang, "layer_shade"),
+        "ndmi": tr.t(lang, "layer_ndmi"),
+        "biomass": tr.t(lang, "layer_biomass"),
+    }
+    layer = st.segmented_control(
+        tr.t(lang, "map_layer"),
+        options=layer_keys,
+        format_func=lambda key: layer_labels[key],
+        default="thermal",
+    )
     if thermal is None:
-        layer = "Grazeable Biomass"
-    layer = layer or "Thermal Comfort 0–100"
+        layer = "biomass"
+    layer = layer or "thermal"
 
     field_specs = {
-        "Thermal Comfort 0–100": ("thermal_comfort_score", "RdYlGn", "Comfort 0–100", "/100"),
-        "Tree Shade %": ("shade_pct", "YlGn", "Tree shade %", "%"),
-        "Pasture Moisture NDMI": ("latest_ndmi", "Blues", "NDMI moisture", ""),
-        "Grazeable Biomass": ("grazeable_dm_kg_ha", "YlGn", "Grazeable DM", " kg/ha"),
+        "thermal": ("thermal_comfort_score", "RdYlGn", "label_comfort", "/100", "map_title_thermal"),
+        "shade": ("shade_pct", "YlGn", "label_tree_shade", "%", "layer_shade"),
+        "ndmi": ("latest_ndmi", "Blues", "label_ndmi_moisture", "", "layer_ndmi"),
+        "biomass": ("grazeable_dm_kg_ha", "YlGn", "label_grazeable_dm", " kg/ha", "layer_biomass"),
     }
-    value_col, scale, label, suffix = field_specs[layer]
+    value_col, scale, label_key, suffix, chart_label_key = field_specs[layer]
+    label = tr.t(lang, label_key)
+    chart_label = tr.t(lang, chart_label_key)
 
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
@@ -549,15 +639,25 @@ def view_pasture(pasture: Any, thermal: Any | None) -> None:
             if fig is not None:
                 chart(fig)
         else:
-            st.info(f"No {label} layer for this data source.")
+            st.info(tr.t(lang, "info_no_layer", label=label))
     with rank_col:
         gdf = thermal.paddocks if thermal is not None else pasture.paddocks_gdf
         if value_col in gdf.columns:
             ranked = gdf.dropna(subset=[value_col]).sort_values(value_col, ascending=False).head(6)
-            chart(ranked_bar(ranked, "paddock_id", value_col, f"Top {label}", suffix=suffix, colorscale=scale, decimals=0 if suffix in ("%", "/100") else 1))
+            chart(
+                ranked_bar(
+                    ranked,
+                    "paddock_id",
+                    value_col,
+                    tr.t(lang, "chart_top", label=chart_label),
+                    suffix=suffix,
+                    colorscale=scale,
+                    decimals=0 if suffix in ("%", "/100") else 1,
+                )
+            )
 
     if thermal is not None:
-        section("7-day heat stress forecast", "THI 72 / 79 / 89 thresholds")
+        section(tr.t(lang, "section_heat_forecast"), tr.t(lang, "caption_heat_thresholds"))
         forecast = thermal.forecast.copy()
         colors = {"COMFORT": "#2E7D32", "MILD_STRESS": "#F9A825", "MODERATE_STRESS": "#EF6C00", "SEVERE_STRESS": "#C62828"}
         fig = go.Figure()
@@ -572,39 +672,44 @@ def view_pasture(pasture: Any, thermal: Any | None) -> None:
             )
         )
         for threshold, text, color in (
-            (thm.THI_COMFORT, "72 mild", "#F9A825"),
-            (thm.THI_MODERATE, "79 moderate", "#EF6C00"),
-            (thm.THI_SEVERE, "89 severe", "#C62828"),
+            (thm.THI_COMFORT, tr.t(lang, "thresh_mild"), "#F9A825"),
+            (thm.THI_MODERATE, tr.t(lang, "thresh_moderate"), "#EF6C00"),
+            (thm.THI_SEVERE, tr.t(lang, "thresh_severe"), "#C62828"),
         ):
             fig.add_hline(y=threshold, line_dash="dash", line_color=color, annotation_text=text)
-        fig.update_layout(title="Daily peak THI", yaxis_title="THI", xaxis_title="")
+        fig.update_layout(title=tr.t(lang, "chart_daily_peak_thi"), yaxis_title="THI", xaxis_title="")
         chart(fig, height=300)
 
-    with st.expander("Paddock audit table"):
+    with st.expander(tr.t(lang, "expander_paddock_audit")):
         show_table(summary)
-    with st.expander("Inoculated vs. untreated (forage)"):
+    with st.expander(tr.t(lang, "expander_inoculated_forage")):
         show_table(pasture.treatment_comparison)
     if thermal is not None:
-        with st.expander("Thermal audit table"):
+        with st.expander(tr.t(lang, "expander_thermal_audit")):
             cols = ["paddock_id", "treatment", "shade_pct", "twi_p95", "lst_c", "latest_ndmi", "thermal_comfort_score", "cooling_advantage_c", "missing_layers", "rotation_status"]
             show_table(thermal.paddocks[[c for c in cols if c in thermal.paddocks.columns]])
-        with st.expander("Inoculated vs. untreated (microclimate)"):
+        with st.expander(tr.t(lang, "expander_inoculated_micro")):
             show_table(thermal.treatment_comparison)
-    with st.expander("Rejected optical scenes"):
+    with st.expander(tr.t(lang, "expander_rejected_scenes")):
         show_table(pasture.timeseries_rejected)
-    with st.expander("Downloads"):
-        st.download_button("Paddock summary (CSV)", summary.to_csv(index=False).encode(), "innovatech_bio_pasture_summary.csv", "text/csv")
+    with st.expander(tr.t(lang, "downloads")):
+        st.download_button(
+            tr.t(lang, "download_paddock_csv"),
+            summary.to_csv(index=False).encode(),
+            "innovatech_bio_pasture_summary.csv",
+            "text/csv",
+        )
         if thermal is not None:
             st.download_button(
-                "Thermal comfort (CSV)",
+                tr.t(lang, "download_thermal_csv"),
                 thermal.paddocks.drop(columns=["geometry"], errors="ignore").to_csv(index=False).encode(),
                 "innovatech_bio_thermal_comfort.csv",
                 "text/csv",
             )
 
 
-def view_orchard(bundle: Any) -> None:
-    st.caption(bundle.coverage_badge.format_badge())
+def view_orchard(bundle: Any, lang: str = "en") -> None:
+    st.caption(tr.localized_badge(bundle.coverage_badge, lang))
     alerts = bundle.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
     watch = int((alerts["severity"] == "WATCH").sum()) if not alerts.empty else 0
@@ -612,26 +717,45 @@ def view_orchard(bundle: Any) -> None:
 
     metric_row(
         [
-            {"label": "Critical alerts", "value": str(critical), "delta": "scout < 48 h" if critical else "none", "help": "Alertas críticas"},
-            {"label": "Watch alerts", "value": str(watch), "delta": "scout < 7 days" if watch else "none", "help": "En observación"},
-            {"label": "Units monitored", "value": str(len(bundle.unit_diagnostics)), "delta": "blocks + crowns", "help": "Unidades monitoreadas"},
-            {"label": "Lowest NDRE Z", "value": f"{lowest['z_ndre']:.1f}" if lowest is not None else "n/a", "delta": str(lowest["unit_id"]) if lowest is not None else None, "help": "Z de NDRE más bajo"},
+            {
+                "label": tr.t(lang, "metric_critical_alerts"),
+                "value": str(critical),
+                "delta": tr.t(lang, "delta_scout_48") if critical else tr.t(lang, "none"),
+                "help": tr.t(lang, "help_critical_alerts"),
+            },
+            {
+                "label": tr.t(lang, "metric_watch_alerts"),
+                "value": str(watch),
+                "delta": tr.t(lang, "delta_scout_7") if watch else tr.t(lang, "none"),
+                "help": tr.t(lang, "help_watch_alerts"),
+            },
+            {
+                "label": tr.t(lang, "metric_units_monitored"),
+                "value": str(len(bundle.unit_diagnostics)),
+                "delta": tr.t(lang, "delta_blocks_crowns"),
+                "help": tr.t(lang, "help_units_monitored"),
+            },
+            {
+                "label": tr.t(lang, "metric_lowest_ndre_z"),
+                "value": f"{lowest['z_ndre']:.1f}" if lowest is not None else tr.t(lang, "n_a"),
+                "delta": str(lowest["unit_id"]) if lowest is not None else None,
+                "help": tr.t(lang, "help_lowest_ndre_z"),
+            },
         ]
     )
 
     if critical and lowest is not None:
         callout(
             "error",
-            f"Scout **{lowest['unit_id']}** within 48 hours. NDRE is {lowest['z_ndre']:.1f} standard "
-            f"deviations below its own baseline and NDWI is {lowest['ndwi']:.2f}; confirm the water/root driver, "
-            "then apply a targeted soil consortium plus foliar biostimulant.",
+            tr.t(lang, "callout_scout_critical", unit=lowest["unit_id"], z=lowest["z_ndre"], ndwi=lowest["ndwi"]),
+            lang,
         )
     elif watch:
-        callout("warning", "Schedule preventive scouting this week for the WATCH units and plan a bio drench before symptoms escalate.")
+        callout("warning", tr.t(lang, "callout_watch"), lang)
     else:
-        callout("success", "No early-warning alerts. Keep the current monitoring cadence.")
+        callout("success", tr.t(lang, "callout_no_alerts"), lang)
 
-    section("Early-warning canvas", "65% map · 35% NDRE anomaly ranking")
+    section(tr.t(lang, "section_early_warning"), tr.t(lang, "caption_ndre_ranking"))
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
         if not alerts.empty:
@@ -639,31 +763,41 @@ def view_orchard(bundle: Any) -> None:
             fig = point_map(
                 pins,
                 "severity",
-                "Georeferenced alert pins",
+                tr.t(lang, "map_title_alert_pins"),
                 color_map={"CRITICAL": "#C62828", "WATCH": "#F9A825", "LOW": "#1565C0"},
                 hover_data={"z_ndre": ":.2f", "delta_ndre": ":.2f", "ndwi": ":.2f"},
             )
             chart(fig)
         else:
-            st.success("No alerts in the current acquisition window.")
+            st.success(tr.t(lang, "success_no_alerts_window"))
     with rank_col:
         if not bundle.unit_diagnostics.empty:
             diagnostics = bundle.unit_diagnostics.copy()
-            chart(ranked_bar(diagnostics.sort_values("z_ndre").head(8), "unit_id", "z_ndre", "Lowest NDRE Z-score", suffix=" Z", colorscale="RdYlGn"))
+            chart(ranked_bar(diagnostics.sort_values("z_ndre").head(8), "unit_id", "z_ndre", tr.t(lang, "chart_lowest_ndre_z"), suffix=" Z", colorscale="RdYlGn"))
     if not alerts.empty:
-        section("Active alerts", "full audit below")
+        section(tr.t(lang, "section_active_alerts"), tr.t(lang, "caption_full_audit"))
         show_table(
             alerts[["unit_id", "unit_type", "crop_variety", "severity", "primary_trigger", "z_ndre", "delta_ndre", "canopy_thinning_pct", "recommended_intervention"]]
         )
 
-    with st.expander("Unit diagnostics (all units, including NONE)"):
+    with st.expander(tr.t(lang, "expander_unit_diagnostics")):
         show_table(bundle.unit_diagnostics)
-    with st.expander("Rejected optical scenes (≥95% cloud gate)"):
+    with st.expander(tr.t(lang, "expander_rejected_gate")):
         show_table(bundle.rejected_timeseries)
-    with st.expander("Downloads"):
+    with st.expander(tr.t(lang, "downloads")):
         if not alerts.empty:
-            st.download_button("Alerts (GeoJSON)", json.dumps(bundle.alerts_geojson(), indent=2).encode(), "innovatech_bio_orchard_alerts.geojson", "application/geo+json")
-            st.download_button("Alerts (CSV)", alerts.to_csv(index=False).encode(), "innovatech_bio_orchard_alerts.csv", "text/csv")
+            st.download_button(
+                tr.t(lang, "download_alerts_geojson"),
+                json.dumps(bundle.alerts_geojson(), indent=2).encode(),
+                "innovatech_bio_orchard_alerts.geojson",
+                "application/geo+json",
+            )
+            st.download_button(
+                tr.t(lang, "download_alerts_csv"),
+                alerts.to_csv(index=False).encode(),
+                "innovatech_bio_orchard_alerts.csv",
+                "text/csv",
+            )
 
 
 def field_context_map(
@@ -683,6 +817,7 @@ def field_context_map(
             line=dict(color="#FFFFFF", width=3),
             name="Field boundary",
             hoverinfo="skip",
+            showlegend=False,
         )
     )
     layers = [*mh.satellite_layers(), *([overlay] if overlay else [])]
@@ -696,10 +831,10 @@ def field_context_map(
     return fig
 
 
-def view_drone(runtime_bundle: Any | None = None) -> None:
+def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
     if runtime_bundle is not None:
         field_ids = sorted(runtime_bundle.fields["field_id"].tolist())
-        field_id = st.selectbox("Field for VRT", field_ids)
+        field_id = st.selectbox(tr.t(lang, "label_field_for_vrt"), field_ids)
         workdir = Path(tempfile.gettempdir()) / "innovatech-bio-runtime" / runtime_bundle.grower_slug / field_id
         context = load_runtime_drone(runtime_bundle, field_id, str(workdir))
         demo = {**context, "workdir": workdir}
@@ -715,14 +850,16 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
             stack.resolution_m,
         )
         layer_badge = (
-            "Real DEM + real NDVI (latest accepted scene)"
+            tr.t(lang, "drone_badge_real")
             if real_dem and real_ndvi
-            else "Partial layers: real field geometry with "
-            + ("real DEM" if real_dem else "synthetic DEM")
-            + " and "
-            + ("real NDVI" if real_ndvi else "synthetic NDVI")
+            else tr.t(lang, "drone_partial_prefix")
+            + (tr.t(lang, "real_dem") if real_dem else tr.t(lang, "synthetic_dem"))
+            + " "
+            + ("and" if lang == "en" else "y")
+            + " "
+            + (tr.t(lang, "real_ndvi") if real_ndvi else tr.t(lang, "synthetic_ndvi"))
         )
-        st.caption(f"Runtime field **{field_id}** · {layer_badge} · local UTM grid ({stack.crs}).")
+        st.caption(tr.t(lang, "caption_runtime_field", field=field_id, badge=layer_badge, crs=stack.crs))
     else:
         demo = load_drone_demo()
         stack = demo["stack"]
@@ -737,40 +874,73 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
     topo = demo["topo"]
     metrics = topo.metrics
 
-    k = int(st.segmented_control("Zones (k)", options=[3, 4, 5], default=3) or 3)
+    k = int(st.segmented_control(tr.t(lang, "label_zones_k"), options=[3, 4, 5], default=3) or 3)
     prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
     zones = prescription.zones_gdf
     high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
 
     metric_row(
         [
-            {"label": "Stands detected", "value": f"{metrics['stand_count']}", "delta": "canopy objects", "help": "Estratos detectados"},
-            {"label": "Canopy gap", "value": f"{metrics['gap_fraction_pct']:.0f}%", "delta": "field area", "help": "Brecha de dosel"},
-            {"label": "Mean canopy height", "value": f"{metrics['mean_canopy_height_m']:.1f} m", "delta": "CHM = DSM − DTM", "help": "Altura media del dosel"},
-            {"label": "Mean TWI", "value": f"{metrics['mean_twi']:.1f}", "delta": "wetness index", "help": "Índice de humedad topográfica"},
+            {
+                "label": tr.t(lang, "metric_stands_detected"),
+                "value": f"{metrics['stand_count']}",
+                "delta": tr.t(lang, "delta_canopy_objects"),
+                "help": tr.t(lang, "help_stands_detected"),
+            },
+            {
+                "label": tr.t(lang, "metric_canopy_gap"),
+                "value": f"{metrics['gap_fraction_pct']:.0f}%",
+                "delta": tr.t(lang, "delta_field_area"),
+                "help": tr.t(lang, "help_canopy_gap"),
+            },
+            {
+                "label": tr.t(lang, "metric_mean_canopy_height"),
+                "value": f"{metrics['mean_canopy_height_m']:.1f} m",
+                "delta": "CHM = DSM − DTM",
+                "help": tr.t(lang, "help_mean_canopy_height"),
+            },
+            {
+                "label": tr.t(lang, "metric_mean_twi"),
+                "value": f"{metrics['mean_twi']:.1f}",
+                "delta": tr.t(lang, "delta_wetness_index"),
+                "help": tr.t(lang, "help_mean_twi"),
+            },
         ]
     )
 
     callout(
         "info",
-        f"Apply the highest biological rate (**{high_zone['rate_l_ha']:.0f} L/ha**) to "
-        f"**{high_zone['zone_id']}** ({high_zone['area_ha']:.2f} ha, vigor {high_zone['vigor_idx']:.2f}). "
-        "Lower-vigor zones respond most; keep the maintenance rate on the healthiest zone.",
+        tr.t(
+            lang,
+            "callout_apply_rate",
+            rate=high_zone["rate_l_ha"],
+            zone=high_zone["zone_id"],
+            area=high_zone["area_ha"],
+            vigor=high_zone["vigor_idx"],
+        ),
+        lang,
     )
 
-    section("Drone canvas", "switch layer · 65% map · 35% zone ranking")
+    section(tr.t(lang, "section_drone_canvas"), tr.t(lang, "caption_drone_canvas"))
+    layer_labels = {
+        "chm": tr.t(lang, "layer_canopy_height"),
+        "ndvi": tr.t(lang, "layer_ndvi"),
+        "twi": tr.t(lang, "layer_twi"),
+        "prescription": tr.t(lang, "layer_prescription"),
+    }
     layer = st.segmented_control(
-        "Drone layer",
-        options=["Canopy Height", "NDVI", "TWI", "Prescription Rate"],
-        default="Canopy Height",
-    ) or "Canopy Height"
+        tr.t(lang, "label_drone_layer"),
+        options=["chm", "ndvi", "twi", "prescription"],
+        format_func=lambda key: layer_labels[key],
+        default="chm",
+    ) or "chm"
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
-        if layer == "Prescription Rate":
+        if layer == "prescription":
             fig = polygon_map(
                 zones,
                 "rate_l_ha",
-                "Prescription rate (L/ha)",
+                tr.t(lang, "map_title_prescription"),
                 colorscale="YlOrBr",
                 hover_data={"rate_l_ha": ":.1f", "area_ha": ":.2f", "vigor_idx": ":.2f"},
             )
@@ -778,42 +948,36 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
                 chart(fig)
         else:
             overlay = None
-            if layer == "NDVI":
+            if layer == "ndvi":
                 if real_ndvi:
                     ndvi_bounds = mh.raster_bounds_4326(stack.crs, stack.transform, stack.shape)
                     overlay = mh.ndvi_image_layer(stack.arrays["ndvi"], ndvi_bounds, mask=stack.mask)
-                    title = "NDVI · real accepted scene over Esri World Imagery"
+                    title = tr.t(lang, "drone_title_ndvi_real")
                 elif runtime_bundle is None:
                     ndvi_bounds = mh.raster_bounds_4326(stack.crs, stack.transform, stack.shape)
                     overlay = mh.ndvi_image_layer(stack.arrays["ndvi"], ndvi_bounds, mask=stack.mask)
-                    title = "NDVI (synthetic demo) over Esri World Imagery"
+                    title = tr.t(lang, "drone_title_ndvi_synth")
                 else:
-                    title = "Field boundary over Esri World Imagery"
+                    title = tr.t(lang, "drone_title_boundary")
             else:
-                title = f"{layer} · field boundary over Esri World Imagery"
+                title = tr.t(lang, "drone_title_layer_boundary", layer=layer_labels[layer])
             fig = field_context_map(field_gdf, overlay, title)
             chart(fig)
-            if layer == "NDVI" and runtime_bundle is not None and not real_ndvi:
-                st.caption(
-                    "No ≥95% cloud-free NDVI scene is available for this field, so no raster is painted over the "
-                    "imagery. The synthetic preview is in 'Raster preview (UTM, metres)' below."
-                )
-            elif layer in ("Canopy Height", "TWI"):
-                st.caption(
-                    f"{layer} has no real drone canopy raster, so the map shows the real field boundary over imagery. "
-                    "See the derived/synthetic preview in 'Raster preview (UTM, metres)' below."
-                )
+            if layer == "ndvi" and runtime_bundle is not None and not real_ndvi:
+                st.caption(tr.t(lang, "caption_drone_no_ndvi"))
+            elif layer in ("chm", "twi"):
+                st.caption(tr.t(lang, "caption_drone_synthetic_layer", layer=layer_labels[layer]))
     with rank_col:
-        chart(ranked_bar(zones, "zone_id", "rate_l_ha", f"Zone bio-rate ranking (k={k})", suffix=" L/ha", colorscale="YlOrBr", decimals=0))
+        chart(ranked_bar(zones, "zone_id", "rate_l_ha", tr.t(lang, "chart_zone_ranking", k=k), suffix=" L/ha", colorscale="YlOrBr", decimals=0))
 
-    with st.expander("Raster preview (UTM, metres)"):
+    with st.expander(tr.t(lang, "expander_raster_preview")):
         arrays = {
-            "Canopy Height": (topo.chm, "Greens", "Canopy height (m)"),
-            "NDVI": (stack.arrays["ndvi"], "RdYlGn", "NDVI"),
-            "TWI": (topo.twi, "Blues", "Topographic Wetness Index"),
+            "chm": (topo.chm, "Greens", "raster_title_canopy_height"),
+            "ndvi": (stack.arrays["ndvi"], "RdYlGn", "raster_title_ndvi"),
+            "twi": (topo.twi, "Blues", "raster_title_twi"),
         }
-        preview_layer = layer if layer in arrays else "Canopy Height"
-        array, scale, title = arrays[preview_layer]
+        preview_layer = layer if layer in arrays else "chm"
+        array, scale, title_key = arrays[preview_layer]
         grid = np.asarray(array)
         rows, cols = grid.shape
         left, bottom, right, top = stack.bounds_utm
@@ -823,45 +987,49 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
             origin="upper",
             x=np.linspace(left, right, cols),
             y=np.linspace(top, bottom, rows),
-            title=f"{title} · local UTM grid",
+            title=tr.t(lang, "raster_title_utm", title=tr.t(lang, title_key)),
         )
-        fig.update_xaxes(title="UTM x (m)", tickformat=",.0f")
-        fig.update_yaxes(title="UTM y (m)", tickformat=",.0f")
+        fig.update_xaxes(title=tr.t(lang, "axis_utm_x"), tickformat=",.0f")
+        fig.update_yaxes(title=tr.t(lang, "axis_utm_y"), tickformat=",.0f")
         chart(fig, height=360)
-        if preview_layer == "NDVI":
-            source_note = (
-                "Real NDVI from the latest accepted (≥95% cloud-free) scene."
-                if real_ndvi
-                else "Synthetic NDVI preview — no accepted scene for this field."
-            )
-        elif preview_layer == "TWI":
-            source_note = "TWI derived from the real DEM." if real_dem else "Synthetic TWI preview — no DEM for this field."
+        if preview_layer == "ndvi":
+            source_note = tr.t(lang, "source_note_ndvi_real") if real_ndvi else tr.t(lang, "source_note_ndvi_synth")
+        elif preview_layer == "twi":
+            source_note = tr.t(lang, "source_note_twi_real") if real_dem else tr.t(lang, "source_note_twi_synth")
         else:
-            source_note = "Synthetic CHM preview — no drone canopy layer in runtime data."
+            source_note = tr.t(lang, "source_note_chm_synth")
         st.caption(
-            f"{source_note} Grid {rows} × {cols} px at {stack.resolution_m[0]:.2f} × {stack.resolution_m[1]:.2f} m."
+            tr.t(
+                lang,
+                "raster_grid_note",
+                source_note=source_note,
+                rows=rows,
+                cols=cols,
+                res0=stack.resolution_m[0],
+                res1=stack.resolution_m[1],
+            )
         )
 
-    with st.expander("Management zone audit"):
+    with st.expander(tr.t(lang, "expander_zone_audit")):
         show_table(zones.drop(columns=["geometry"], errors="ignore"))
-    with st.expander("Topography & stand metrics"):
+    with st.expander(tr.t(lang, "expander_topo_metrics")):
         show_table(pd.DataFrame([metrics]))
-    with st.expander("Download VRT prescription (GPKG · SHP · ISO-XML)"):
+    with st.expander(tr.t(lang, "expander_download_vrt")):
         out_dir = Path(demo["workdir"]) / "exports"
         exported = vp.build_vrt_prescription(stack, topo, k=k, output_dir=out_dir, export_formats=("gpkg", "shp", "isoxml", "csv")).export_paths
         c1, c2, c3, c4 = st.columns(4)
-        c1.download_button("GeoPackage", exported["gpkg"].read_bytes(), "innovatech_bio_vrt.gpkg", "application/geopackage+sqlite3")
+        c1.download_button(tr.t(lang, "download_geopackage"), exported["gpkg"].read_bytes(), "innovatech_bio_vrt.gpkg", "application/geopackage+sqlite3")
         shp_buffer = io.BytesIO()
         with zipfile.ZipFile(shp_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
             for suffix in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
                 part = exported["shp"].with_suffix(suffix)
                 if part.exists():
                     zf.write(part, arcname=part.name)
-        c2.download_button("Shapefile (zip)", shp_buffer.getvalue(), "innovatech_bio_vrt_shp.zip", "application/zip")
-        c3.download_button("ISO-XML", exported["isoxml"].read_bytes(), "TASKDATA.XML", "application/xml")
-        c4.download_button("Zone CSV", exported["csv"].read_bytes(), "innovatech_bio_vrt_zones.csv", "text/csv")
-        st.caption("ISO-XML carries the task, product, and per-zone rates. Geometry is exchanged through the GeoPackage/Shapefile.")
-    with st.expander("CRS & raster metadata"):
+        c2.download_button(tr.t(lang, "download_shapefile_zip"), shp_buffer.getvalue(), "innovatech_bio_vrt_shp.zip", "application/zip")
+        c3.download_button(tr.t(lang, "download_isoxml"), exported["isoxml"].read_bytes(), "TASKDATA.XML", "application/xml")
+        c4.download_button(tr.t(lang, "download_zone_csv"), exported["csv"].read_bytes(), "innovatech_bio_vrt_zones.csv", "text/csv")
+        st.caption(tr.t(lang, "caption_isoxml_note"))
+    with st.expander(tr.t(lang, "expander_crs_metadata")):
         st.json(
             {
                 "analysis_crs": stack.crs,
@@ -871,71 +1039,105 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
                 "valid_field_pixels": int(stack.mask.sum()),
                 "basemap": mh.ESRI_ATTRIBUTION,
                 "layer_sources": {
-                    "dem": "real DEM" if real_dem else "synthetic",
-                    "ndvi": "real accepted scene" if real_ndvi else "synthetic",
-                    "chm": "synthetic (no drone CHM)",
-                    "twi": "derived from real DEM" if real_dem else "synthetic",
+                    "dem": tr.t(lang, "src_real_dem") if real_dem else tr.t(lang, "src_synthetic"),
+                    "ndvi": tr.t(lang, "src_real_accepted") if real_ndvi else tr.t(lang, "src_synthetic"),
+                    "chm": tr.t(lang, "src_chm_synthetic"),
+                    "twi": tr.t(lang, "src_twi_real_dem") if real_dem else tr.t(lang, "src_synthetic"),
                 },
             }
         )
 
 
-def view_report(trial: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None) -> None:
+def view_report(trial: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None, lang: str = "en") -> None:
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
     metric_row(
         [
-            {"label": "Pillars covered", "value": "4/4", "delta": "trial · pasture · orchard · drone", "help": "Pilares cubiertos"},
-            {"label": "Bio net margin", "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha", "delta": f"ROI {roi.bio_input_roi_pct:.0f}%", "help": "Margen neto"},
-            {"label": "Peak herd THI", "value": f"{thermal.peak_thi:.0f}" if thermal else "n/a", "delta": thermal.peak_level.replace("_", " ").title() if thermal else "unavailable", "help": "THI máximo"},
-            {"label": "Critical orchard alerts", "value": str(critical), "delta": "scout now" if critical else "none", "help": "Alertas críticas"},
+            {
+                "label": tr.t(lang, "metric_pillars_covered"),
+                "value": "4/4",
+                "delta": tr.t(lang, "delta_pillars"),
+                "help": tr.t(lang, "help_pillars_covered"),
+            },
+            {
+                "label": tr.t(lang, "metric_bio_net_margin"),
+                "value": f"${roi.net_margin_delta_usd_ha:,.0f}/ha",
+                "delta": f"ROI {roi.bio_input_roi_pct:.0f}%",
+                "help": tr.t(lang, "help_bio_net_margin"),
+            },
+            {
+                "label": tr.t(lang, "metric_peak_herd_thi"),
+                "value": f"{thermal.peak_thi:.0f}" if thermal else tr.t(lang, "n_a"),
+                "delta": tr.term(lang, thermal.peak_level) if thermal else tr.t(lang, "unavailable"),
+                "help": tr.t(lang, "help_peak_herd_thi"),
+            },
+            {
+                "label": tr.t(lang, "metric_critical_orchard_alerts"),
+                "value": str(critical),
+                "delta": tr.t(lang, "delta_scout_now") if critical else tr.t(lang, "none"),
+                "help": tr.t(lang, "help_critical_orchard_alerts"),
+            },
         ]
     )
-    report = build_suite_report(trial, roi, pasture, orchard, thermal)
-    st.download_button("Download grower report (Markdown)", report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
+    report = build_suite_report(trial, roi, pasture, orchard, thermal, lang=lang)
+    st.download_button(tr.t(lang, "download_grower_report"), report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
     st.markdown(report)
 
 
 # ---------------------------------------------------------------------------
 # Suite report
 # ---------------------------------------------------------------------------
-def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None = None) -> str:
+def build_suite_report(
+    trial_bundle: Any,
+    roi: Any,
+    pasture: Any,
+    orchard: Any,
+    thermal: Any | None = None,
+    lang: str = "en",
+) -> str:
     lines = [
-        "# InnovaTech Bio · Precision Intelligence Report",
+        tr.t(lang, "report_title"),
         "",
-        "## Coverage",
-        f"- {trial_bundle.coverage_badge.format_badge()}",
-        f"- {pasture.coverage_badge.format_badge()}",
-        f"- {orchard.coverage_badge.format_badge()}",
+        tr.t(lang, "report_coverage"),
+        f"- {tr.localized_badge(trial_bundle.coverage_badge, lang)}",
+        f"- {tr.localized_badge(pasture.coverage_badge, lang)}",
+        f"- {tr.localized_badge(orchard.coverage_badge, lang)}",
         "",
-        "## Pillar 1 · Biofertilizer Trial & ROI",
-        f"- Product: {roi.product_name}",
-        f"- Matched replicates: {roi.matched_replicates} of {roi.total_zones} zones",
-        f"- Synthetic NPK offset: {roi.synthetic_npk_offset_pct:.2f}% ({roi.synthetic_npk_offset_kg_ha:.1f} kg/ha)",
-        f"- Fertilizer savings: ${roi.fertilizer_cost_savings_usd_ha:.2f}/ha",
-        f"- Yield lift: {roi.mean_yield_delta_pct:.2f}%",
-        f"- Net margin delta: ${roi.net_margin_delta_usd_ha:.2f}/ha",
-        f"- Bio-input ROI: {roi.bio_input_roi_pct:.1f}%",
-        f"- Stress resilience: {roi.stress_resilience_rating}",
+        tr.t(lang, "report_pillar1"),
+        tr.t(lang, "report_product", name=roi.product_name),
+        tr.t(lang, "report_matched_replicates", matched=roi.matched_replicates, total=roi.total_zones),
+        tr.t(lang, "report_npk_offset", pct=roi.synthetic_npk_offset_pct, kg=roi.synthetic_npk_offset_kg_ha),
+        tr.t(lang, "report_fertilizer_savings", value=roi.fertilizer_cost_savings_usd_ha),
+        tr.t(lang, "report_yield_lift", value=roi.mean_yield_delta_pct),
+        tr.t(lang, "report_net_margin_delta", value=roi.net_margin_delta_usd_ha),
+        tr.t(lang, "report_bio_roi", value=roi.bio_input_roi_pct),
+        tr.t(lang, "report_stress_resilience", value=roi.stress_resilience_rating),
         "",
-        "## Pillar 2 · Pasture & Livestock",
+        tr.t(lang, "report_pillar2"),
     ]
     summary = pasture.paddocks_summary
     if not summary.empty:
         for _, row in summary.iterrows():
             lines.append(
-                f"- {row['paddock_id']} ({row['treatment']}, {row['forage_species']}): "
-                f"{row['total_dm_kg_ha']:.0f} kg DM/ha, {row['carrying_capacity_ugg_ha']:.1f} UGG/ha, "
-                f"status {row['rotation_status']}."
+                tr.t(
+                    lang,
+                    "report_paddock_line",
+                    paddock=row["paddock_id"],
+                    treatment=row["treatment"],
+                    species=row["forage_species"],
+                    dm=row["total_dm_kg_ha"],
+                    ugg=row["carrying_capacity_ugg_ha"],
+                    status=row["rotation_status"],
+                )
             )
     if thermal is not None:
         lines.extend(
             [
                 "",
-                "### Herd thermal comfort",
+                tr.t(lang, "report_thermal_heading"),
                 f"- {thermal.banner_text}",
-                f"- Shade/CHM: {thermal.badges['shade_chm'].format_badge()}",
-                f"- LST: {thermal.badges['lst'].format_badge()}",
+                tr.t(lang, "report_shade_chm", value=tr.localized_badge(thermal.badges["shade_chm"], lang)),
+                tr.t(lang, "report_lst", value=tr.localized_badge(thermal.badges["lst"], lang)),
             ]
         )
         if thermal.heat_wave and not thermal.refuges.empty:
@@ -943,24 +1145,33 @@ def build_suite_report(trial_bundle: Any, roi: Any, pasture: Any, orchard: Any, 
                 f"{row['paddock_id']} ({row['thermal_comfort_score']:.1f}, {row['cooling_advantage_c']:+.2f} °C)"
                 for _, row in thermal.refuges.iterrows()
             )
-            lines.append(f"- Heat-refuge rotation: {refuges}.")
+            lines.append(tr.t(lang, "report_heat_refuge", value=refuges))
         else:
-            lines.append("- No heat wave (THI ≥ 72) in the 7-day forecast.")
-    lines.extend(["", "## Pillar 3 · Orchard & Tree Alerts"])
+            lines.append(tr.t(lang, "report_no_heatwave"))
+    lines.extend(["", tr.t(lang, "report_pillar3")])
     alerts = orchard.alerts_df
     if alerts.empty:
-        lines.append("- No alerts in the current window.")
+        lines.append(tr.t(lang, "report_no_alerts"))
     else:
         for _, row in alerts.iterrows():
-            lines.append(f"- {row['severity']} · {row['unit_id']} ({row['primary_trigger']}): {row['recommended_intervention']}")
+            lines.append(
+                tr.t(
+                    lang,
+                    "report_alert_line",
+                    severity=row["severity"],
+                    unit=row["unit_id"],
+                    trigger=row["primary_trigger"],
+                    intervention=row["recommended_intervention"],
+                )
+            )
     lines.extend(
         [
             "",
-            "## Caveats",
-            "- Optical metrics only use scenes with ≥95% cloud-free pixels.",
-            "- Partial coverage is never extrapolated as a farm-wide average.",
-            "- ROI/pasture/thermal/orchard models are screening diagnostics, not certifications.",
-            "- Replace synthetic demo drone rasters with real flight data before operational use.",
+            tr.t(lang, "report_caveats"),
+            tr.t(lang, "report_caveat_cloud"),
+            tr.t(lang, "report_caveat_partial"),
+            tr.t(lang, "report_caveat_models"),
+            tr.t(lang, "report_caveat_drone"),
             "",
         ]
     )
@@ -980,50 +1191,64 @@ except Exception:  # pragma: no cover - environment dependent
 
 head_left, head_right = st.columns([0.62, 0.38], vertical_alignment="center")
 with head_left:
-    st.title("InnovaTech Bio — Precision Intelligence Suite")
-    st.caption("Microbial biofertilizers · pastures · orchards · drone VRT")
+    st.title(tr.t(st.session_state.get("ui_language", "en"), "app_title"))
+    st.caption(tr.t(st.session_state.get("ui_language", "en"), "app_subtitle"))
 with head_right:
+    lang_choice = st.segmented_control(
+        tr.t(st.session_state.get("ui_language", "en"), "language"),
+        options=["en", "es"],
+        format_func=lambda code: tr.LANGUAGE_LABELS[code],
+        default="en",
+        key="ui_language",
+    )
+    lang = lang_choice or "en"
     source = st.radio(
-        "Data source",
-        ["Sample Fixtures", "Runtime Data"],
+        tr.t(lang, "data_source"),
+        options=["fixtures", "runtime"],
+        format_func=lambda key: tr.t(lang, "source_fixtures" if key == "fixtures" else "source_runtime"),
         horizontal=True,
         index=1 if runtime_growers else 0,
-        help="Runtime Data uses the real grower fields from DATA_PIPELINE_DATA_ROOT.",
+        help=tr.t(lang, "source_help"),
     )
 
 runtime_bundle: Any | None = None
-if source == "Runtime Data":
+if source == "runtime":
     pipeline_root = runtime_root
     growers = runtime_growers
     if pipeline_root is None or not growers:
-        st.error("Runtime data unavailable. Set DATA_PIPELINE_DATA_ROOT or switch to Sample Fixtures.")
+        st.error(tr.t(lang, "err_runtime_unavailable"))
         st.stop()
     if not growers:
-        st.error(f"No growers with field boundaries found under {pipeline_root}.")
+        st.error(tr.t(lang, "err_no_growers", root=pipeline_root))
         st.stop()
-    options = ["All Growers"] + [grower["grower_slug"] for grower in growers]
+    options = ["__all__"] + [grower["grower_slug"] for grower in growers]
     default_index = options.index("il-grower") if "il-grower" in options else 0
-    grower_choice = st.selectbox("Grower / Farm", options, index=default_index)
-    slugs = tuple(g["grower_slug"] for g in growers) if grower_choice == "All Growers" else (grower_choice,)
+    grower_choice = st.selectbox(
+        tr.t(lang, "grower_farm"),
+        options,
+        index=default_index,
+        format_func=lambda slug: tr.t(lang, "grower_all") if slug == "__all__" else slug,
+    )
+    slugs = tuple(g["grower_slug"] for g in growers) if grower_choice == "__all__" else (grower_choice,)
     try:
         suite = load_runtime_suite(str(pipeline_root), slugs)
     except Exception as exc:  # pragma: no cover - data dependent
-        st.error(f"Could not load runtime suite for {', '.join(slugs)}: {exc}")
+        st.error(tr.t(lang, "err_load_suite", slugs=", ".join(slugs), exc=exc))
         st.stop()
     runtime_bundle = suite.bundle
     trial_bundle, roi = suite.trial, suite.roi
     pasture, thermal, orchard = suite.pasture, suite.thermal, suite.orchard
     cov = runtime_bundle.coverage
     quality = [
-        f"Cloud-free scenes {runtime_bundle.cloud_stats['accepted_scenes']}/{runtime_bundle.cloud_stats['total_scenes']}",
-        f"Soil SSURGO {cov['soil'].covered_units}/{cov['soil'].total_units} fields",
-        f"NDVI {cov['vegetation'].covered_units}/{cov['vegetation'].total_units} fields",
-        f"DEM/TWI {cov['dem'].covered_units}/{cov['dem'].total_units} fields",
-        "EVI/NDRE/NDMI are NDVI-derived proxies",
-        "Basemap: Esri World Imagery",
+        tr.t(lang, "quality_scene", a=runtime_bundle.cloud_stats["accepted_scenes"], t=runtime_bundle.cloud_stats["total_scenes"]),
+        tr.t(lang, "quality_soil", c=cov["soil"].covered_units, t=cov["soil"].total_units),
+        tr.t(lang, "quality_ndvi", c=cov["vegetation"].covered_units, t=cov["vegetation"].total_units),
+        tr.t(lang, "quality_dem", c=cov["dem"].covered_units, t=cov["dem"].total_units),
+        tr.t(lang, "quality_proxies"),
+        tr.t(lang, "quality_basemap"),
     ]
     st.caption(
-        f"Runtime: {runtime_bundle.display_name} ({runtime_bundle.state}) · "
+        tr.t(lang, "runtime_caption", name=runtime_bundle.display_name, state=runtime_bundle.state)
         + " · ".join(quality)
     )
 else:
@@ -1034,37 +1259,43 @@ else:
         orchard = load_orchard(str(data_dir))
         thermal = load_thermal(str(data_dir))
     except FileNotFoundError as exc:
-        st.error(f"Could not load fixture data from {data_dir}: {exc}")
+        st.error(tr.t(lang, "err_fixtures", root=data_dir, exc=exc))
         st.stop()
     quality = [
-        "≥95% cloud-free optical gate",
-        "EPSG:4326 storage · local UTM metrics",
-        f"Trial {trial_bundle.coverage_badge.covered_units}/{trial_bundle.coverage_badge.total_units}",
-        f"Pasture {pasture.coverage_badge.covered_units}/{pasture.coverage_badge.total_units}",
-        f"Orchard {orchard.coverage_badge.covered_units}/{orchard.coverage_badge.total_units}",
+        tr.t(lang, "quality_cloud_gate"),
+        tr.t(lang, "quality_crs"),
+        tr.t(lang, "quality_trial", c=trial_bundle.coverage_badge.covered_units, t=trial_bundle.coverage_badge.total_units),
+        tr.t(lang, "quality_pasture", c=pasture.coverage_badge.covered_units, t=pasture.coverage_badge.total_units),
+        tr.t(lang, "quality_orchard", c=orchard.coverage_badge.covered_units, t=orchard.coverage_badge.total_units),
     ]
     if thermal is not None:
-        quality.append(f"LST {thermal.badges['lst'].covered_units}/{thermal.badges['lst'].total_units}")
-    st.caption("Sample fixtures · " + " · ".join(quality) + " · Basemap: Esri World Imagery")
+        quality.append(tr.t(lang, "quality_lst", c=thermal.badges["lst"].covered_units, t=thermal.badges["lst"].total_units))
+    st.caption(tr.t(lang, "fixtures_prefix") + " · ".join(quality) + " · " + tr.t(lang, "quality_basemap"))
 
-tabs = st.tabs(["Overview", "Bio-Input ROI", "Pasture & Livestock", "Orchard Alerts", "Drone & VRT", "Suite Report"])
+tabs = st.tabs(
+    [
+        tr.t(lang, "tab_overview"),
+        tr.t(lang, "tab_bioinput"),
+        tr.t(lang, "tab_pasture"),
+        tr.t(lang, "tab_orchard"),
+        tr.t(lang, "tab_drone"),
+        tr.t(lang, "tab_report"),
+    ]
+)
 
 with tabs[0]:
-    view_overview(trial_bundle, roi, pasture, thermal, orchard)
+    view_overview(trial_bundle, roi, pasture, thermal, orchard, lang=lang)
     if runtime_bundle is not None:
-        st.caption(
-            "Runtime mode: treated/control labels are deterministic cohorts within the same crop. "
-            "Yield is a CDL + NDVI baseline proxy; the pairing is observational, not randomized."
-        )
+        st.caption(tr.t(lang, "runtime_overview_note"))
 with tabs[1]:
-    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None)
+    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None, lang=lang)
 with tabs[2]:
-    view_pasture(pasture, thermal)
+    view_pasture(pasture, thermal, lang=lang)
 with tabs[3]:
-    view_orchard(orchard)
+    view_orchard(orchard, lang=lang)
 with tabs[4]:
-    view_drone(runtime_bundle)
+    view_drone(runtime_bundle, lang=lang)
 with tabs[5]:
-    view_report(trial_bundle, roi, pasture, orchard, thermal)
+    view_report(trial_bundle, roi, pasture, orchard, thermal, lang=lang)
     if runtime_bundle is not None:
-        st.caption("Runtime report: coverage badges above reflect real field counts; optical indices are NDVI-derived proxies.")
+        st.caption(tr.t(lang, "runtime_report_note"))

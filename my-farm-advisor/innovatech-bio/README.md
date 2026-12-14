@@ -30,6 +30,8 @@ filenames when available.
   data adapter for boundaries, NDVI, weather, soil, and DEM.
 - [`core/map_helpers.py`](core/map_helpers.py) — auto-fit map framing, Esri
   World Imagery tiles, and `EPSG:4326` raster overlays.
+- [`core/i18n.py`](core/i18n.py) — English / Spanish UI string catalog and
+  localized coverage-badge formatting.
 
 Details:
 
@@ -66,7 +68,12 @@ dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Bio-Input ROI**,
 
 The header toggle switches between **Sample Fixtures** and **Runtime Data**
 (a folder with the same filenames); a compact coverage/quality caption sits
-under the title on every screen.
+under the title on every screen. A **Language / Idioma** toggle at the top
+switches the entire UI (tabs, metrics, callouts, map/expander titles, captions,
+downloads, and the Markdown report) between **English** and **Español** without
+changing data values, CSV column names, or coverage-gate logic. Spanish badge
+translations live in `core/i18n.py` while `CoverageBadge.format_badge()` stays
+the canonical English contract string.
 
 ### Native Streamlit layout (5-second hierarchy)
 
@@ -75,9 +82,9 @@ The dashboard deliberately uses only native Streamlit components — `st.metric`
 `st.segmented_control`, and `st.expander` — with no custom CSS, HTML cards, or
 theme overrides. Every tab follows the same order:
 
-1. Title, data-source toggle, and one-line coverage/quality caption.
+1. Title, language toggle, data-source toggle, and one-line coverage/quality caption.
 2. Four KPI metrics with plain-language labels, units, and deltas.
-3. **Today's field decision** callout with a bilingual help tooltip.
+3. **Today's field decision** callout (localized label and help tooltip).
 4. 65% map / 35% ranked bar canvas with native layer switchers.
 5. Technical audit tables, rejected scenes, CRS metadata, and downloads inside
    `st.expander(...)` at the bottom.
@@ -155,7 +162,7 @@ innovatech-bio/
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples
 │   └── output/.gitignore    # Heavy exports stay untracked
-└── tests/                   # 41 unit/integration tests
+└── tests/                   # 46 unit/integration tests
 ```
 
 ## Guardrails

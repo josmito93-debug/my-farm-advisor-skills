@@ -165,6 +165,9 @@ class TestRuntimeAdapter(unittest.TestCase):
         f1 = self.bundle.fields.set_index("field_id").loc["test-f1"]
         self.assertAlmostEqual(float(f1["latest_ndvi"]), 0.66, places=2)
         self.assertGreater(float(f1["twi_p95"]), 0.0)
+        # The overlay raster must come from an accepted scene, never the cloudy 08-15 scene.
+        latest = self.bundle.latest_ndvi_paths["test-f1"]
+        self.assertIn("20240801", latest.name)
 
     def test_suite_builds_all_pillars(self) -> None:
         suite = ra.build_suite(self.bundle)

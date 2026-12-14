@@ -451,8 +451,14 @@ def load_grower(grower_slug: str, pipeline_root: str | Path | None = None) -> Ru
                 by_date: dict[str, dict[str, Any]] = {}
                 for row in sorted(candidates, key=lambda r: (r["source"] != "sentinel", r["date"])):
                     by_date.setdefault(row["date"], row)
-                latest_date = max(by_date)
-                latest_ndvi_paths[fid] = by_date[latest_date]["ndvi_path"]
+                # Overlay rasters must come from accepted (>=95% cloud-free) scenes only.
+                accepted = {
+                    date: row
+                    for date, row in by_date.items()
+                    if float(row["cloud_free_pct"]) >= qg.MIN_CLOUD_FREE_PCT
+                }
+                if accepted:
+                    latest_ndvi_paths[fid] = accepted[max(accepted)]["ndvi_path"]
                 for row in by_date.values():
                     scene_rows.append({"field_id": fid, **row})
 

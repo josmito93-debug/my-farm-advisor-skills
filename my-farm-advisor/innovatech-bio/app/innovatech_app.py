@@ -29,6 +29,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from shapely.geometry import box
 
 APP_DIR = Path(__file__).resolve().parent
 SUITE_DIR = APP_DIR.parent
@@ -48,6 +49,7 @@ import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
+from core import map_helpers as mh  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
 import yield_eval as ye  # noqa: E402
@@ -225,7 +227,7 @@ def polygon_map(
     data["_lon"] = cents.x.to_numpy()
     key = _location_key(data)
     geojson = json.loads(data.to_json(default=str))
-    center = {"lat": float(data["_lat"].mean()), "lon": float(data["_lon"].mean())}
+    view = mh.fit_map_view(data)
     kwargs: dict[str, Any] = dict(
         data_frame=data,
         geojson=geojson,
@@ -233,18 +235,21 @@ def polygon_map(
         featureidkey=f"properties.{key}",
         hover_name=key,
         hover_data=hover_data,
-        map_style="open-street-map",
-        center=center,
-        zoom=13,
-        opacity=0.8,
+        map_style="white-bg",
+        center=view["center"],
+        zoom=view["zoom"],
+        opacity=0.75,
         height=height,
         title=title,
     )
     if color_column and color_map:
-        return px.choropleth_map(color=color_column, color_discrete_map=color_map, **kwargs)
-    if value:
-        return px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
-    return px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
+        fig = px.choropleth_map(color=color_column, color_discrete_map=color_map, **kwargs)
+    elif value:
+        fig = px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
+    else:
+        fig = px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
+    fig.update_layout(map_layers=mh.satellite_layers())
+    return fig
 
 
 def point_map(
@@ -262,6 +267,7 @@ def point_map(
     data["_lat"] = cents.y.to_numpy()
     data["_lon"] = cents.x.to_numpy()
     key = _location_key(data)
+    view = mh.fit_map_view(data)
     kwargs: dict[str, Any] = dict(
         data_frame=data,
         lat="_lat",
@@ -269,8 +275,9 @@ def point_map(
         color=color,
         hover_name=key,
         hover_data=hover_data,
-        map_style="open-street-map",
-        zoom=13,
+        map_style="white-bg",
+        center=view["center"],
+        zoom=min(view["zoom"], 15),
         height=height,
         size_max=26,
         title=title,
@@ -278,8 +285,11 @@ def point_map(
     if size_col:
         kwargs["size"] = size_col
     if color_map:
-        return px.scatter_map(color_discrete_map=color_map, **kwargs)
-    return px.scatter_map(color_continuous_scale=color_scale or "YlGn", **kwargs)
+        fig = px.scatter_map(color_discrete_map=color_map, **kwargs)
+    else:
+        fig = px.scatter_map(color_continuous_scale=color_scale or "YlGn", **kwargs)
+    fig.update_layout(map_layers=mh.satellite_layers())
+    return fig
 
 
 def ranked_bar(
@@ -656,6 +666,36 @@ def view_orchard(bundle: Any) -> None:
             st.download_button("Alerts (CSV)", alerts.to_csv(index=False).encode(), "innovatech_bio_orchard_alerts.csv", "text/csv")
 
 
+def field_context_map(
+    field_gdf: gpd.GeoDataFrame,
+    overlay: dict[str, Any] | None,
+    title: str,
+) -> Any:
+    """Satellite basemap + optional 4326 raster overlay + field boundary outline."""
+    view = mh.fit_map_view(field_gdf, pad=0.18)
+    lons, lats = mh.boundary_lines(field_gdf)
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scattermap(
+            lon=lons,
+            lat=lats,
+            mode="lines",
+            line=dict(color="#FFFFFF", width=3),
+            name="Field boundary",
+            hoverinfo="skip",
+        )
+    )
+    layers = [*mh.satellite_layers(), *([overlay] if overlay else [])]
+    fig.update_layout(
+        title=title,
+        map_style="white-bg",
+        map_center=view["center"],
+        map_zoom=view["zoom"],
+        map_layers=layers,
+    )
+    return fig
+
+
 def view_drone(runtime_bundle: Any | None = None) -> None:
     if runtime_bundle is not None:
         field_ids = sorted(runtime_bundle.fields["field_id"].tolist())
@@ -663,25 +703,37 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
         workdir = Path(tempfile.gettempdir()) / "innovatech-bio-runtime" / runtime_bundle.grower_slug / field_id
         context = load_runtime_drone(runtime_bundle, field_id, str(workdir))
         demo = {**context, "workdir": workdir}
+        stack = context["stack"]
+        field_gdf = runtime_bundle.fields[runtime_bundle.fields["field_id"] == field_id]
+        real_ndvi = bool(context["real_ndvi"])
+        real_dem = bool(context["real_dem"])
         demo["topo"] = mt.analyze_micro_topography(
-            context["stack"].arrays["dsm"],
-            context["stack"].arrays["dtm"],
-            context["stack"].arrays.get("ndvi"),
-            context["stack"].mask,
-            context["stack"].resolution_m,
+            stack.arrays["dsm"],
+            stack.arrays["dtm"],
+            stack.arrays.get("ndvi"),
+            stack.mask,
+            stack.resolution_m,
         )
         layer_badge = (
-            "Real DEM + real NDVI composite"
-            if context["real_dem"] and context["real_ndvi"]
+            "Real DEM + real NDVI (latest accepted scene)"
+            if real_dem and real_ndvi
             else "Partial layers: real field geometry with "
-            + ("real DEM" if context["real_dem"] else "synthetic DEM")
+            + ("real DEM" if real_dem else "synthetic DEM")
             + " and "
-            + ("real NDVI" if context["real_ndvi"] else "synthetic NDVI")
+            + ("real NDVI" if real_ndvi else "synthetic NDVI")
         )
-        st.caption(f"Runtime field **{field_id}** · {layer_badge} · local UTM grid ({context['stack'].crs}).")
+        st.caption(f"Runtime field **{field_id}** · {layer_badge} · local UTM grid ({stack.crs}).")
     else:
         demo = load_drone_demo()
-    stack = demo["stack"]
+        stack = demo["stack"]
+        bounds = mh.raster_bounds_4326(stack.crs, stack.transform, stack.shape)
+        field_gdf = gpd.GeoDataFrame(
+            {"field_id": ["DEMO-FIELD"]},
+            geometry=[box(*bounds)],
+            crs="EPSG:4326",
+        )
+        real_ndvi = False
+        real_dem = False
     topo = demo["topo"]
     metrics = topo.metrics
 
@@ -725,16 +777,70 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
             if fig is not None:
                 chart(fig)
         else:
-            arrays = {
-                "Canopy Height": (topo.chm, "Greens", "Canopy height (m)"),
-                "NDVI": (stack.arrays["ndvi"], "RdYlGn", "NDVI"),
-                "TWI": (topo.twi, "Blues", "Topographic Wetness Index"),
-            }
-            array, scale, title = arrays[layer]
-            fig = px.imshow(np.asarray(array), color_continuous_scale=scale, origin="upper", title=title)
+            overlay = None
+            if layer == "NDVI":
+                if real_ndvi:
+                    ndvi_bounds = mh.raster_bounds_4326(stack.crs, stack.transform, stack.shape)
+                    overlay = mh.ndvi_image_layer(stack.arrays["ndvi"], ndvi_bounds, mask=stack.mask)
+                    title = "NDVI · real accepted scene over Esri World Imagery"
+                elif runtime_bundle is None:
+                    ndvi_bounds = mh.raster_bounds_4326(stack.crs, stack.transform, stack.shape)
+                    overlay = mh.ndvi_image_layer(stack.arrays["ndvi"], ndvi_bounds, mask=stack.mask)
+                    title = "NDVI (synthetic demo) over Esri World Imagery"
+                else:
+                    title = "Field boundary over Esri World Imagery"
+            else:
+                title = f"{layer} · field boundary over Esri World Imagery"
+            fig = field_context_map(field_gdf, overlay, title)
             chart(fig)
+            if layer == "NDVI" and runtime_bundle is not None and not real_ndvi:
+                st.caption(
+                    "No ≥95% cloud-free NDVI scene is available for this field, so no raster is painted over the "
+                    "imagery. The synthetic preview is in 'Raster preview (UTM, metres)' below."
+                )
+            elif layer in ("Canopy Height", "TWI"):
+                st.caption(
+                    f"{layer} has no real drone canopy raster, so the map shows the real field boundary over imagery. "
+                    "See the derived/synthetic preview in 'Raster preview (UTM, metres)' below."
+                )
     with rank_col:
         chart(ranked_bar(zones, "zone_id", "rate_l_ha", f"Zone bio-rate ranking (k={k})", suffix=" L/ha", colorscale="YlOrBr", decimals=0))
+
+    with st.expander("Raster preview (UTM, metres)"):
+        arrays = {
+            "Canopy Height": (topo.chm, "Greens", "Canopy height (m)"),
+            "NDVI": (stack.arrays["ndvi"], "RdYlGn", "NDVI"),
+            "TWI": (topo.twi, "Blues", "Topographic Wetness Index"),
+        }
+        preview_layer = layer if layer in arrays else "Canopy Height"
+        array, scale, title = arrays[preview_layer]
+        grid = np.asarray(array)
+        rows, cols = grid.shape
+        left, bottom, right, top = stack.bounds_utm
+        fig = px.imshow(
+            grid,
+            color_continuous_scale=scale,
+            origin="upper",
+            x=np.linspace(left, right, cols),
+            y=np.linspace(top, bottom, rows),
+            title=f"{title} · local UTM grid",
+        )
+        fig.update_xaxes(title="UTM x (m)", tickformat=",.0f")
+        fig.update_yaxes(title="UTM y (m)", tickformat=",.0f")
+        chart(fig, height=360)
+        if preview_layer == "NDVI":
+            source_note = (
+                "Real NDVI from the latest accepted (≥95% cloud-free) scene."
+                if real_ndvi
+                else "Synthetic NDVI preview — no accepted scene for this field."
+            )
+        elif preview_layer == "TWI":
+            source_note = "TWI derived from the real DEM." if real_dem else "Synthetic TWI preview — no DEM for this field."
+        else:
+            source_note = "Synthetic CHM preview — no drone canopy layer in runtime data."
+        st.caption(
+            f"{source_note} Grid {rows} × {cols} px at {stack.resolution_m[0]:.2f} × {stack.resolution_m[1]:.2f} m."
+        )
 
     with st.expander("Management zone audit"):
         show_table(zones.drop(columns=["geometry"], errors="ignore"))
@@ -763,7 +869,13 @@ def view_drone(runtime_bundle: Any | None = None) -> None:
                 "pixel_size_m": [round(v, 3) for v in stack.resolution_m],
                 "grid_shape": list(stack.shape),
                 "valid_field_pixels": int(stack.mask.sum()),
-                "demo_data": "Synthetic rasters generated at runtime",
+                "basemap": mh.ESRI_ATTRIBUTION,
+                "layer_sources": {
+                    "dem": "real DEM" if real_dem else "synthetic",
+                    "ndvi": "real accepted scene" if real_ndvi else "synthetic",
+                    "chm": "synthetic (no drone CHM)",
+                    "twi": "derived from real DEM" if real_dem else "synthetic",
+                },
             }
         )
 
@@ -908,6 +1020,7 @@ if source == "Runtime Data":
         f"NDVI {cov['vegetation'].covered_units}/{cov['vegetation'].total_units} fields",
         f"DEM/TWI {cov['dem'].covered_units}/{cov['dem'].total_units} fields",
         "EVI/NDRE/NDMI are NDVI-derived proxies",
+        "Basemap: Esri World Imagery",
     ]
     st.caption(
         f"Runtime: {runtime_bundle.display_name} ({runtime_bundle.state}) · "
@@ -932,7 +1045,7 @@ else:
     ]
     if thermal is not None:
         quality.append(f"LST {thermal.badges['lst'].covered_units}/{thermal.badges['lst'].total_units}")
-    st.caption("Sample fixtures · " + " · ".join(quality))
+    st.caption("Sample fixtures · " + " · ".join(quality) + " · Basemap: Esri World Imagery")
 
 tabs = st.tabs(["Overview", "Bio-Input ROI", "Pasture & Livestock", "Orchard Alerts", "Drone & VRT", "Suite Report"])
 

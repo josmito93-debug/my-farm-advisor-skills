@@ -26,6 +26,10 @@ filenames when available.
   coverage badges.
 - [`core/fixture_factory.py`](core/fixture_factory.py) — committed fixtures and
   temporary synthetic drone GeoTIFFs.
+- [`core/runtime_adapter.py`](core/runtime_adapter.py) — read-only real grower
+  data adapter for boundaries, NDVI, weather, soil, and DEM.
+- [`core/map_helpers.py`](core/map_helpers.py) — auto-fit map framing, Esri
+  World Imagery tiles, and `EPSG:4326` raster overlays.
 
 Details:
 
@@ -78,8 +82,15 @@ theme overrides. Every tab follows the same order:
 5. Technical audit tables, rejected scenes, CRS metadata, and downloads inside
    `st.expander(...)` at the bottom.
 
-Charts use standard Plotly color scales (`RdYlGn`, `YlGn`, `Blues`, `YlOrBr`)
-and native OpenStreetMap tiles, so text and legends never clip or overlap.
+Charts use standard Plotly color scales (`RdYlGn`, `YlGn`, `Blues`, `YlOrBr`).
+All field maps use **Esri World Imagery** satellite tiles underneath the field
+polygons (no Mapbox token required) and auto-fit the center/zoom to the full
+extent of the selected grower, so every field is visible at once. In the
+**Drone & VRT** tab the canvas is a georeferenced map: the real field boundary
+over satellite imagery plus a real NDVI raster overlay when the selected field
+has an accepted scene. Synthetic CHM/TWI/DEM rasters stay in the
+**Raster preview (UTM, metres)** expander and are badged as synthetic or
+DEM-derived.
 
 ## Sample Fixtures vs Runtime Data
 
@@ -102,8 +113,10 @@ SSURGO soil, and DEM terrain into all four pillars:
   badges.
 - **Orchard Alerts:** rolling Z-scores on real NDVI series with derived
   NDRE/NDMI/NDWI proxies and georeferenced pins.
-- **Drone & VRT:** real field geometry plus real DEM/latest NDVI when present;
-  otherwise synthetic layers over the real polygon, clearly badged.
+- **Drone & VRT:** real field geometry plus real DEM/latest NDVI from the latest
+  accepted (≥95% cloud-free) scene when present; otherwise synthetic layers over
+  the real polygon, clearly badged. The georeferenced canvas overlays NDVI on
+  satellite imagery only for fields with an accepted scene.
 
 Coverage captions report exact counts, e.g. `Soil SSURGO 3/10 fields`,
 `NDVI 3/10 fields`, `DEM/TWI 3/10 fields`, `Cloud-free scenes 180/221`.
@@ -132,7 +145,7 @@ export DATA_PIPELINE_DATA_ROOT=~/my-farm-advisor-runtime
 innovatech-bio/
 ├── SKILL.md, README.md, INDEX.md, AGENTS.md
 ├── requirements.txt
-├── core/                    # CRS governance, quality gates, fixture factory
+├── core/                    # CRS governance, quality gates, runtime adapter, map helpers
 ├── bio-input-intelligence/  # Pillar 1
 ├── pasture-livestock-monitor/  # Pillar 2
 ├── tree-orchard-alerts/     # Pillar 3
@@ -142,7 +155,7 @@ innovatech-bio/
 ├── examples/
 │   ├── fixtures/            # Committed <100 KB deterministic samples
 │   └── output/.gitignore    # Heavy exports stay untracked
-└── tests/                   # 32 unit/integration tests
+└── tests/                   # 41 unit/integration tests
 ```
 
 ## Guardrails

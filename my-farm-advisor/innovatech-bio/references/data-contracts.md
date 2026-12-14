@@ -230,3 +230,17 @@ reason, and surface in every tab's rejected-scene audit expander.
 tabs. `All Growers` concatenates field-level results; coverage captions report
 the combined counts.
 
+### Map rendering contract (`core/map_helpers.py`)
+
+- All web-map geometry and overlays are emitted in `EPSG:4326`; metric layers
+  remain in the local UTM grid.
+- Basemap tiles are Esri World Imagery (`sourcetype="raster"`); field polygons
+  and alert pins sit above the imagery.
+- Map center/zoom are computed from the combined geometry bounds
+  (`fit_map_view`) so every field of a grower fits the viewport; no fixed zoom.
+- The Drone & VRT NDVI overlay uses only the **latest accepted** scene
+  (`cloud_free_pct >= 95`). Pixels outside the field mask are transparent; no
+  inpainting or extrapolation. Fields without an accepted scene show the field
+  boundary over imagery plus an explicit caption and a synthetic preview in the
+  UTM raster preview expander.
+

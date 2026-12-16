@@ -48,6 +48,7 @@ import micro_topography as mt  # noqa: E402
 import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
+import bio_spray_window as bsw  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
 from core import data_inspector as di_table  # noqa: E402
 from core import final_project_adapter as fp_ad  # noqa: E402
@@ -708,7 +709,7 @@ def view_storylines(
         st.info(tr.t(lang, "storylines_no_ndvi"))
 
 
-def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en") -> None:
+def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en", runtime_bundle: Any | None = None) -> None:
     st.caption(tr.localized_badge(bundle.coverage_badge, lang))
     if runtime:
         st.caption(tr.t(lang, "runtime_bio_note"))
@@ -824,6 +825,30 @@ def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en"
             title=tr.t(lang, "chart_treated_vs_control"),
         )
         chart(fig_tc, height=320)
+
+    section(
+        "Ventana de bio-aplicación" if lang == "es" else "Bio-Spray Window",
+        "Evaluación de temperatura, humedad y lluvia para aplicación de bioinsumos (sin datos horarios de viento)."
+        if lang == "es"
+        else "Temperature, humidity, and rain screening for live bio-input application (hourly wind unavailable).",
+    )
+    weather_src = pd.DataFrame()
+    if runtime_bundle is not None and hasattr(runtime_bundle, "weather_daily") and not runtime_bundle.weather_daily.empty:
+        wd = runtime_bundle.weather_daily.copy()
+        wd["date"] = pd.to_datetime(wd["date"])
+        weather_src = wd.sort_values("date").groupby("date", as_index=False).mean(numeric_only=True).tail(7)
+    elif (FIXTURES / "pasture_heat_forecast_sample.csv").exists():
+        weather_src = pd.read_csv(FIXTURES / "pasture_heat_forecast_sample.csv").head(7)
+
+    if not weather_src.empty:
+        spray_df = bsw.evaluate_spray_windows(weather_src, lang=lang)
+        latest_sw = spray_df.iloc[-1]
+        tone = "success" if latest_sw["status"] == "OPTIMAL" else ("warning" if latest_sw["status"] == "CAUTION" else "error")
+        callout(tone, f"{latest_sw['date']} · {latest_sw['status']} ({latest_sw['score']}/100) — {latest_sw['reason']}", lang)
+        with st.expander("Ventanas recientes de bio-aplicación" if lang == "es" else "Recent bio-spray windows"):
+            show_table(spray_df)
+    else:
+        st.info("No weather series available for spray-window scoring.")
 
     with st.expander(tr.t(lang, "expander_replicate_audit")):
         show_table(roi.replicate_economics)
@@ -1750,7 +1775,7 @@ with tabs[0]:
 with tabs[1]:
     view_storylines(final_project_bundle, runtime_bundle=runtime_bundle, lang=lang)
 with tabs[2]:
-    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None, lang=lang)
+    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None, lang=lang, runtime_bundle=runtime_bundle)
 with tabs[3]:
     view_pasture(pasture, thermal, lang=lang)
 with tabs[4]:

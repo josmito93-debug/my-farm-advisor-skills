@@ -49,6 +49,7 @@ import orchard_alerts as oa  # noqa: E402
 import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
+from core import data_inspector as di_table  # noqa: E402
 from core import map_helpers as mh  # noqa: E402
 from core import i18n as tr  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
@@ -365,7 +366,15 @@ def ranked_bar(
 # ---------------------------------------------------------------------------
 # Pillar views
 # ---------------------------------------------------------------------------
-def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any, lang: str = "en") -> None:
+def view_overview(
+    trial: Any,
+    roi: Any,
+    pasture: Any,
+    thermal: Any,
+    orchard: Any,
+    lang: str = "en",
+    runtime_bundle: Any | None = None,
+) -> None:
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
@@ -453,6 +462,28 @@ def view_overview(trial: Any, roi: Any, pasture: Any, thermal: Any, orchard: Any
         coverage = coverage.rename(columns={"Pillar": tr.t(lang, "col_pillar"), "Coverage": tr.t(lang, "col_coverage")})
         show_table(coverage)
         st.caption(tr.t(lang, "coverage_note"))
+
+    master = di_table.build_master_table(trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle)
+    with st.expander(tr.t(lang, "expander_master_table")):
+        show_table(master)
+    with st.expander(tr.t(lang, "expander_column_coverage")):
+        show_table(di_table.compute_column_coverage(master))
+    with st.expander(tr.t(lang, "section_data_exports")):
+        c1, c2 = st.columns(2)
+        c1.download_button(
+            tr.t(lang, "download_master_csv"),
+            master.to_csv(index=False).encode(),
+            "master_intelligence_summary.csv",
+            "text/csv",
+            key="overview_master_csv",
+        )
+        c2.download_button(
+            tr.t(lang, "download_kpi_json"),
+            di_table.build_kpi_summary_json(trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle).encode(),
+            "suite_kpi_summary.json",
+            "application/json",
+            key="overview_kpi_json",
+        )
 
 
 def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en") -> None:
@@ -1079,7 +1110,15 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
         )
 
 
-def view_report(trial: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any | None, lang: str = "en") -> None:
+def view_report(
+    trial: Any,
+    roi: Any,
+    pasture: Any,
+    orchard: Any,
+    thermal: Any | None,
+    lang: str = "en",
+    runtime_bundle: Any | None = None,
+) -> None:
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
     metric_row(
@@ -1111,7 +1150,17 @@ def view_report(trial: Any, roi: Any, pasture: Any, orchard: Any, thermal: Any |
         ]
     )
     report = build_suite_report(trial, roi, pasture, orchard, thermal, lang=lang)
-    st.download_button(tr.t(lang, "download_grower_report"), report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
+    master = di_table.build_master_table(trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle)
+    c1, c2, c3 = st.columns(3)
+    c1.download_button(tr.t(lang, "download_grower_report"), report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
+    c2.download_button(tr.t(lang, "download_master_csv"), master.to_csv(index=False).encode(), "master_intelligence_summary.csv", "text/csv", key="report_master_csv")
+    c3.download_button(
+        tr.t(lang, "download_kpi_json"),
+        di_table.build_kpi_summary_json(trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle).encode(),
+        "suite_kpi_summary.json",
+        "application/json",
+        key="report_kpi_json",
+    )
     st.markdown(report)
 
 
@@ -1315,7 +1364,7 @@ tabs = st.tabs(
 )
 
 with tabs[0]:
-    view_overview(trial_bundle, roi, pasture, thermal, orchard, lang=lang)
+    view_overview(trial_bundle, roi, pasture, thermal, orchard, lang=lang, runtime_bundle=runtime_bundle)
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_overview_note"))
 with tabs[1]:
@@ -1327,6 +1376,6 @@ with tabs[3]:
 with tabs[4]:
     view_drone(runtime_bundle, lang=lang)
 with tabs[5]:
-    view_report(trial_bundle, roi, pasture, orchard, thermal, lang=lang)
+    view_report(trial_bundle, roi, pasture, orchard, thermal, lang=lang, runtime_bundle=runtime_bundle)
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_report_note"))

@@ -275,6 +275,11 @@ _STRINGS: dict[str, dict[str, str]] = {
         "report_caveat_partial": "- Partial coverage is never extrapolated as a farm-wide average.",
         "report_caveat_models": "- ROI/pasture/thermal/orchard models are screening diagnostics, not certifications.",
         "report_caveat_drone": "- Replace synthetic demo drone rasters with real flight data before operational use.",
+        "expander_master_table": "Master Field & Paddock Data Table (all units)",
+        "expander_column_coverage": "Per-column data coverage breakdown",
+        "section_data_exports": "Data Inspector & Exports",
+        "download_master_csv": "Master summary (CSV)",
+        "download_kpi_json": "KPI & coverage summary (JSON)",
     },
     "es": {
         "app_title": "InnovaTech Bio — Suite de Inteligencia de Precisión",
@@ -536,6 +541,11 @@ _STRINGS: dict[str, dict[str, str]] = {
         "report_caveat_partial": "- La cobertura parcial nunca se extrapola como promedio de toda la finca.",
         "report_caveat_models": "- Los modelos de ROI/pastura/térmico/huerto son diagnósticos de tamizaje, no certificaciones.",
         "report_caveat_drone": "- Reemplaza los rasters sintéticos de demostración del dron por datos de vuelo reales antes del uso operativo.",
+        "expander_master_table": "Tabla Maestra de Campos y Potreros (todas las unidades)",
+        "expander_column_coverage": "Desglose de cobertura por columna",
+        "section_data_exports": "Inspector de Datos y Exportaciones",
+        "download_master_csv": "Resumen maestro (CSV)",
+        "download_kpi_json": "Resumen de KPIs y cobertura (JSON)",
     },
 }
 

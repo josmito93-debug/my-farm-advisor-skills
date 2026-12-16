@@ -51,6 +51,7 @@ import roi_calculator as rc  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
 from core import data_inspector as di_table  # noqa: E402
 from core import final_project_adapter as fp_ad  # noqa: E402
+from core import final_project_charts as fp_charts  # noqa: E402
 from core import geometry_composer as gc  # noqa: E402
 from core import map_helpers as mh  # noqa: E402
 from core import i18n as tr  # noqa: E402
@@ -201,10 +202,14 @@ def chart(fig: Any, height: int = 420) -> None:
 
 
 def show_table(df: pd.DataFrame, height: int | None = None) -> None:
+    clean = df.copy()
+    for col in clean.columns:
+        if clean[col].dtype == object and clean[col].map(lambda v: isinstance(v, Path)).any():
+            clean[col] = clean[col].map(lambda v: str(v) if v is not None else None)
     kwargs: dict[str, Any] = {"use_container_width": True, "hide_index": True}
     if height is not None:
         kwargs["height"] = height
-    st.dataframe(df, **kwargs)
+    st.dataframe(clean, **kwargs)
 
 
 def centroids_4326(gdf: gpd.GeoDataFrame) -> gpd.GeoSeries:
@@ -522,6 +527,112 @@ def view_overview(
         )
 
 
+def view_storylines(
+    final_project: Any | None,
+    runtime_bundle: Any | None = None,
+    lang: str = "en",
+) -> None:
+    if final_project is None or final_project.field_metrics.empty:
+        st.info(tr.t(lang, "storylines_fixtures_note"))
+        return
+
+    fm = final_project.field_metrics
+    ndvi_fields = fm[fm["ndvi_available"].fillna(False)] if "ndvi_available" in fm.columns else fm
+    default_id = str(ndvi_fields["unit_id"].iloc[0]) if not ndvi_fields.empty else str(fm["unit_id"].iloc[0])
+    field_ids = fm["unit_id"].astype(str).tolist()
+    selected_id = st.selectbox(
+        tr.t(lang, "storylines_field_select"),
+        field_ids,
+        index=field_ids.index(default_id) if default_id in field_ids else 0,
+    )
+
+    weather_daily = getattr(runtime_bundle, "weather_daily", pd.DataFrame()) if runtime_bundle is not None else pd.DataFrame()
+    scenes_runtime = getattr(runtime_bundle, "scenes", pd.DataFrame()) if runtime_bundle is not None else pd.DataFrame()
+
+    section(tr.t(lang, "storylines_weather_section"))
+    w1, w2 = st.columns(2)
+    with w1:
+        fig_gdd, status_gdd = fp_charts.gdd_cumulative_figure(weather_daily, unit_id=selected_id)
+        if fig_gdd is None:
+            fig_gdd, status_gdd = fp_charts.gdd_totals_figure(final_project.weather_seasonal, unit_id=selected_id)
+        if fig_gdd is not None:
+            chart(fig_gdd, height=360)
+            if status_gdd == "partial":
+                st.caption("[PARTIAL] Daily weather unavailable; showing seasonal GDD totals.")
+    with w2:
+        fig_p, _ = fp_charts.precip_year_figure(final_project.weather_seasonal, unit_id=selected_id)
+        if fig_p is not None:
+            chart(fig_p, height=360)
+
+    s1, s2, s3 = st.columns(3)
+    with s1:
+        f_heat, _ = fp_charts.stress_days_figure(
+            final_project.weather_seasonal, selected_id, "heat_days", "Heat-Stress Days (Tmax >= 32 °C)", "Days", "#b42318"
+        )
+        if f_heat is not None:
+            chart(f_heat, height=280)
+    with s2:
+        f_rain, _ = fp_charts.stress_days_figure(
+            final_project.weather_seasonal, selected_id, "heavy_rain_days", "Heavy-Rain Days", "Days", "#2563eb"
+        )
+        if f_rain is not None:
+            chart(f_rain, height=280)
+    with s3:
+        f_dry, _ = fp_charts.stress_days_figure(
+            final_project.weather_seasonal, selected_id, "dry_spell_max_days", "Max Dry Spell (Days)", "Days", "#b7791f"
+        )
+        if f_dry is not None:
+            chart(f_dry, height=280)
+
+    section(tr.t(lang, "storylines_crop_soil_section"))
+    c1, c2 = st.columns(2)
+    with c1:
+        f_crop, _ = fp_charts.crop_composition_figure(final_project.crop_history, unit_id=selected_id)
+        if f_crop is not None:
+            chart(f_crop, height=360)
+    with c2:
+        f_cssi, _ = fp_charts.cssi_figure(fm)
+        if f_cssi is not None:
+            chart(f_cssi, height=360)
+
+    f_rot, _ = fp_charts.rotation_heatmap_figure(final_project.crop_history)
+    if f_rot is not None:
+        chart(f_rot, height=max(300, 24 * len(fm)))
+
+    so1, so2 = st.columns(2)
+    with so1:
+        f_soil, st_soil = fp_charts.soil_health_figure(fm)
+        if f_soil is not None:
+            chart(f_soil, height=340)
+            if st_soil == "partial":
+                covered_n = int(fm["soil_health_score"].notna().sum())
+                st.caption(f"[PARTIAL] Soil Health Score shown for {covered_n}/{len(fm)} covered fields.")
+        else:
+            st.info(tr.t(lang, "storylines_no_soil"))
+    with so2:
+        f_om, _ = fp_charts.om_awc_scatter_figure(fm)
+        if f_om is not None:
+            chart(f_om, height=340)
+
+    ndvi_df = final_project.ndvi_scenes
+    if not ndvi_df.empty and (ndvi_df["unit_id"].astype(str) == selected_id).any():
+        years = sorted(ndvi_df[ndvi_df["unit_id"].astype(str) == selected_id]["year"].astype(int).unique().tolist(), reverse=True)
+        sel_year = st.selectbox(tr.t(lang, "storylines_year_select"), years, key="storylines_ndvi_year")
+        n1, n2 = st.columns(2)
+        with n1:
+            f_ndvi, _ = fp_charts.ndvi_storyline_figure(
+                ndvi_df, selected_id, int(sel_year), scenes_runtime=scenes_runtime, weather_daily=weather_daily
+            )
+            if f_ndvi is not None:
+                chart(f_ndvi, height=360)
+        with n2:
+            f_ny, _ = fp_charts.ndvi_year_figure(final_project.ndvi_year_metrics, unit_id=selected_id)
+            if f_ny is not None:
+                chart(f_ny, height=360)
+    else:
+        st.info(tr.t(lang, "storylines_no_ndvi"))
+
+
 def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en") -> None:
     st.caption(tr.localized_badge(bundle.coverage_badge, lang))
     if runtime:
@@ -619,6 +730,25 @@ def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en"
             st.info(tr.t(lang, "info_no_boundaries"))
     with rank_col:
         chart(ranked_bar(roi.replicate_economics, "treated_zone_id", "net_margin_delta_usd_ha", tr.t(lang, "chart_net_margin_replicate"), suffix=" USD/ha", colorscale="RdYlGn"))
+
+    if not roi.replicate_economics.empty and {"treated_yield_ton_ha", "control_yield_ton_ha"}.issubset(roi.replicate_economics.columns):
+        y_long = roi.replicate_economics.melt(
+            id_vars=["replicate"],
+            value_vars=["treated_yield_ton_ha", "control_yield_ton_ha"],
+            var_name="Group",
+            value_name="Yield (t/ha)",
+        )
+        y_long["Group"] = y_long["Group"].map({"treated_yield_ton_ha": "Treated", "control_yield_ton_ha": "Control"})
+        fig_tc = px.bar(
+            y_long,
+            x="replicate",
+            y="Yield (t/ha)",
+            color="Group",
+            barmode="group",
+            color_discrete_map={"Treated": "#1b7f3b", "Control": "#9aa59c"},
+            title=tr.t(lang, "chart_treated_vs_control"),
+        )
+        chart(fig_tc, height=320)
 
     with st.expander(tr.t(lang, "expander_replicate_audit")):
         show_table(roi.replicate_economics)
@@ -777,6 +907,32 @@ def view_pasture(pasture: Any, thermal: Any | None, lang: str = "en") -> None:
         fig.update_layout(title=tr.t(lang, "chart_daily_peak_thi"), yaxis_title="THI", xaxis_title="")
         chart(fig, height=300)
 
+    if not summary.empty:
+        p1, p2 = st.columns(2)
+        with p1:
+            if {"total_dm_kg_ha", "grazeable_dm_kg_ha"}.issubset(summary.columns):
+                b_long = summary.melt(
+                    id_vars=["paddock_id"],
+                    value_vars=["total_dm_kg_ha", "grazeable_dm_kg_ha"],
+                    var_name="Metric",
+                    value_name="kg DM/ha",
+                )
+                b_long["Metric"] = b_long["Metric"].map({"total_dm_kg_ha": "Total DM", "grazeable_dm_kg_ha": "Grazeable DM"})
+                chart(px.bar(b_long, x="paddock_id", y="kg DM/ha", color="Metric", barmode="group", title=tr.t(lang, "chart_pasture_biomass")), height=320)
+        with p2:
+            if not pasture.treatment_comparison.empty and "mean_carrying_capacity_ugg_ha" in pasture.treatment_comparison.columns:
+                chart(
+                    px.bar(
+                        pasture.treatment_comparison,
+                        x="treatment",
+                        y="mean_carrying_capacity_ugg_ha",
+                        color="treatment",
+                        title=tr.t(lang, "chart_pasture_treatments"),
+                        labels={"mean_carrying_capacity_ugg_ha": "UGG/ha", "treatment": ""},
+                    ),
+                    height=320,
+                )
+
     with st.expander(tr.t(lang, "expander_paddock_audit")):
         show_table(summary)
     with st.expander(tr.t(lang, "expander_inoculated_forage")):
@@ -889,6 +1045,33 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
             diagnostics = bundle.unit_diagnostics.copy()
             chart(ranked_bar(diagnostics.sort_values("z_ndre").head(8), "unit_id", "z_ndre", tr.t(lang, "chart_lowest_ndre_z"), suffix=" Z", colorscale="RdYlGn"))
     if not alerts.empty:
+        o1, o2 = st.columns(2)
+        with o1:
+            sev_counts = alerts.groupby("severity", as_index=False)["unit_id"].count().rename(columns={"unit_id": "Alerts"})
+            chart(
+                px.bar(
+                    sev_counts,
+                    x="severity",
+                    y="Alerts",
+                    color="severity",
+                    color_discrete_map={"CRITICAL": "#C62828", "WATCH": "#F9A825", "LOW": "#1565C0"},
+                    title=tr.t(lang, "chart_orchard_severity"),
+                ),
+                height=300,
+            )
+        with o2:
+            chart(
+                px.scatter(
+                    alerts,
+                    x="z_ndre",
+                    y="delta_ndre",
+                    color="severity",
+                    hover_name="unit_id",
+                    color_discrete_map={"CRITICAL": "#C62828", "WATCH": "#F9A825", "LOW": "#1565C0"},
+                    title=tr.t(lang, "chart_orchard_anomaly"),
+                ),
+                height=300,
+            )
         section(tr.t(lang, "section_active_alerts"), tr.t(lang, "caption_full_audit"))
         show_table(
             alerts[["unit_id", "unit_type", "crop_variety", "severity", "primary_trigger", "z_ndre", "delta_ndre", "canopy_thinning_pct", "recommended_intervention"]]
@@ -1091,6 +1274,18 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
                 st.caption(tr.t(lang, "caption_drone_synthetic_layer", layer=layer_labels[layer]))
     with rank_col:
         chart(ranked_bar(zones, "zone_id", "rate_l_ha", tr.t(lang, "chart_zone_ranking", k=k), suffix=" L/ha", colorscale="YlOrBr", decimals=0))
+        chart(
+            px.bar(
+                zones.sort_values("rate_l_ha"),
+                x="zone_id",
+                y="area_ha",
+                color="rate_l_ha",
+                color_continuous_scale="YlOrBr",
+                title=tr.t(lang, "chart_vrt_area_rate"),
+                labels={"area_ha": "Area (ha)", "zone_id": "Zone", "rate_l_ha": "L/ha"},
+            ),
+            height=260,
+        )
 
     with st.expander(tr.t(lang, "expander_raster_preview")):
         arrays = {
@@ -1429,6 +1624,7 @@ else:
 tabs = st.tabs(
     [
         tr.t(lang, "tab_overview"),
+        tr.t(lang, "tab_storylines"),
         tr.t(lang, "tab_bioinput"),
         tr.t(lang, "tab_pasture"),
         tr.t(lang, "tab_orchard"),
@@ -1445,14 +1641,16 @@ with tabs[0]:
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_overview_note"))
 with tabs[1]:
-    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None, lang=lang)
+    view_storylines(final_project_bundle, runtime_bundle=runtime_bundle, lang=lang)
 with tabs[2]:
-    view_pasture(pasture, thermal, lang=lang)
+    view_bioinput(trial_bundle, roi, runtime=runtime_bundle is not None, lang=lang)
 with tabs[3]:
-    view_orchard(orchard, lang=lang)
+    view_pasture(pasture, thermal, lang=lang)
 with tabs[4]:
-    view_drone(runtime_bundle, lang=lang)
+    view_orchard(orchard, lang=lang)
 with tabs[5]:
+    view_drone(runtime_bundle, lang=lang)
+with tabs[6]:
     view_report(
         trial_bundle, roi, pasture, orchard, thermal,
         lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle,

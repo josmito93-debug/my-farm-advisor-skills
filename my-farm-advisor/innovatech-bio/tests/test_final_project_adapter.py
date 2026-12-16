@@ -23,6 +23,10 @@ class TestFinalProjectAdapter(unittest.TestCase):
             self.assertIn("soil_health_score", bundle.field_metrics.columns)
             self.assertFalse(bundle.weather_seasonal.empty)
             self.assertFalse(bundle.crop_history.empty)
+            if slug in ("il-grower", "ia-grower"):
+                self.assertFalse(bundle.ndvi_year_metrics.empty)
+            else:
+                self.assertTrue(bundle.ndvi_year_metrics.empty)
 
         combined = fp_ad.load_final_project(("il-grower", "ia-grower", "ne-grower"))
         self.assertEqual(len(combined.field_metrics), 30)

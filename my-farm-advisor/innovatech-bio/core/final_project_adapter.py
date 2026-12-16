@@ -36,6 +36,7 @@ class FinalProjectBundle:
     ndvi_scenes: pd.DataFrame
     kpis: dict[str, Any]
     coverage: dict[str, Any]
+    ndvi_year_metrics: pd.DataFrame = field(default_factory=pd.DataFrame)
     sources: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -75,6 +76,7 @@ def load_final_project(
     ws_frames: list[pd.DataFrame] = []
     ch_frames: list[pd.DataFrame] = []
     ndvi_frames: list[pd.DataFrame] = []
+    ndvi_yr_frames: list[pd.DataFrame] = []
     kpis_by_slug: dict[str, Any] = {}
     cov_by_slug: dict[str, Any] = {}
     sources: list[str] = []
@@ -116,6 +118,13 @@ def load_final_project(
             ns["grower_slug"] = slug
             ndvi_frames.append(ns)
 
+        ny = _read_csv_if_exists(gdir / "ndvi_year_metrics.csv")
+        if not ny.empty:
+            ny_id = "field_key" if "field_key" in ny.columns else "field_id"
+            ny["unit_id"] = ny[ny_id].map(_normalize_id)
+            ny["grower_slug"] = slug
+            ndvi_yr_frames.append(ny)
+
         kpi_json = _read_json_if_exists(gdir / "kpi_summary.json")
         if kpi_json:
             kpis_by_slug[slug] = kpi_json.get("kpis", {})
@@ -127,6 +136,7 @@ def load_final_project(
     weather_seasonal = pd.concat(ws_frames, ignore_index=True) if ws_frames else pd.DataFrame()
     crop_history = pd.concat(ch_frames, ignore_index=True) if ch_frames else pd.DataFrame()
     ndvi_scenes = pd.concat(ndvi_frames, ignore_index=True) if ndvi_frames else pd.DataFrame()
+    ndvi_year_metrics = pd.concat(ndvi_yr_frames, ignore_index=True) if ndvi_yr_frames else pd.DataFrame()
 
     return FinalProjectBundle(
         slugs=slug_tuple,
@@ -134,6 +144,7 @@ def load_final_project(
         weather_seasonal=weather_seasonal.reset_index(drop=True),
         crop_history=crop_history.reset_index(drop=True),
         ndvi_scenes=ndvi_scenes.reset_index(drop=True),
+        ndvi_year_metrics=ndvi_year_metrics.reset_index(drop=True),
         kpis=kpis_by_slug,
         coverage=cov_by_slug,
         sources=sources,

@@ -58,6 +58,7 @@ from core import map_helpers as mh  # noqa: E402
 from core import i18n as tr  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
 import vrt_prescription as vp  # noqa: E402
+import bio_consortium_recommender as bcr  # noqa: E402
 import yield_eval as ye  # noqa: E402
 from core import fixture_factory as ff  # noqa: E402
 from core import quality_gates as qg  # noqa: E402
@@ -1303,6 +1304,7 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
     k = int(st.segmented_control(tr.t(lang, "label_zones_k"), options=[3, 4, 5], default=3) or 3)
     prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
     zones = gc.compose_vrt_zones(prescription.zones_gdf, boundary_gdf=field_gdf)
+    zones = bcr.recommend_consortium_for_zones(zones)
     high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
 
     ndvi_arr = np.asarray(stack.arrays.get("ndvi"), dtype=float)
@@ -1458,6 +1460,10 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
                 res1=stack.resolution_m[1],
             )
         )
+
+    with st.expander("Bio-Consortium Recommendations per Zone" if lang == "en" else "Recomendaciones de bio-consorcio por zona"):
+        rec_cols = [c for c in ("zone_id", "area_ha", "vigor_idx", "consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones.columns]
+        show_table(zones[rec_cols])
 
     with st.expander(tr.t(lang, "expander_zone_audit")):
         show_table(zones.drop(columns=["geometry"], errors="ignore"))

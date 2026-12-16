@@ -1150,6 +1150,7 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_projec
 
     field_cssi: float | None = None
     field_heat = False
+    field_moisture = False
     if final_project is not None and field_id is not None and hasattr(final_project, "field_metrics") and not final_project.field_metrics.empty:
         fm = final_project.field_metrics
         match = fm[fm["unit_id"].astype(str) == str(field_id)]
@@ -1159,10 +1160,14 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_projec
                 field_cssi = float(row_fp["cssi"])
             if "mean_heat_days" in row_fp and pd.notna(row_fp["mean_heat_days"]):
                 field_heat = float(row_fp["mean_heat_days"]) >= 10.0
+            if "mean_dry_spell" in row_fp and pd.notna(row_fp["mean_dry_spell"]):
+                field_moisture = float(row_fp["mean_dry_spell"]) >= 14.0
 
-    zones = bcr.recommend_consortium_for_zones(zones, cssi=field_cssi, heat_stress=field_heat)
+    zones = bcr.recommend_consortium_for_zones(
+        zones, cssi=field_cssi, heat_stress=field_heat, moisture_stress=field_moisture
+    )
     prescription.zones_gdf = zones
-    high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
+    high_zone = bcr.sort_zones_by_priority(zones).iloc[0]
 
     ndvi_arr = np.asarray(stack.arrays.get("ndvi"), dtype=float)
     valid_vals = ndvi_arr[np.asarray(stack.mask, dtype=bool) & np.isfinite(ndvi_arr)]
@@ -1238,7 +1243,17 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_projec
                 "rate_l_ha",
                 tr.t(lang, "map_title_prescription"),
                 colorscale="YlOrBr",
-                hover_data={"rate_l_ha": ":.1f", "area_ha": ":.2f", "vigor_idx": ":.2f"},
+                hover_data=hover_spec(
+                    zones,
+                    {
+                        "rate_l_ha": ":.1f",
+                        "recommended_rate_l_ha": ":.1f",
+                        "consortium_profile": True,
+                        "priority": True,
+                        "area_ha": ":.2f",
+                        "vigor_idx": ":.2f",
+                    },
+                ),
             )
             if fig is not None:
                 chart(fig)
@@ -1277,6 +1292,10 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_projec
             ),
             height=260,
         )
+
+    section(tr.t(lang, "expander_bio_consortium"))
+    rec_cols = [c for c in ("zone_id", "area_ha", "vigor_idx", "mean_ndre", "mean_twi", "consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones.columns]
+    show_table(bcr.sort_zones_by_priority(zones)[rec_cols])
 
     with st.expander(tr.t(lang, "expander_raster_preview")):
         arrays = {
@@ -1319,8 +1338,7 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_projec
         )
 
     with st.expander(tr.t(lang, "expander_bio_consortium")):
-        rec_cols = [c for c in ("zone_id", "area_ha", "vigor_idx", "mean_twi", "consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones.columns]
-        show_table(zones[rec_cols])
+        show_table(bcr.sort_zones_by_priority(zones)[rec_cols])
 
     with st.expander(tr.t(lang, "expander_zone_audit")):
         show_table(zones.drop(columns=["geometry"], errors="ignore"))

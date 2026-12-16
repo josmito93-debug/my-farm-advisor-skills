@@ -1,8 +1,8 @@
 """Consolidated multi-pillar data inspector and export helpers for InnovaTech Bio.
 
-Builds a non-extrapolating Master Field & Paddock Data Table, per-column
-coverage counts, and structured JSON/Markdown KPI summaries across both
-Runtime Data and Sample Fixtures modes.
+Unifies Final Project (grower-intelligence-dashboard) field metrics, seasonal
+weather, crop history, CSSI, Soil Health Score, and NDVI scenes with all four
+InnovaTech Bio pillars without extrapolating missing data.
 """
 
 from __future__ import annotations
@@ -10,7 +10,47 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import geopandas as gpd
 import pandas as pd
+
+from core import geometry_composer as gc
+
+_FP_MERGE_COLS = (
+    "unit_id",
+    "display_name",
+    "mean_gdd",
+    "mean_precip",
+    "mean_heat_days",
+    "mean_heavy_rain_days",
+    "mean_dry_spell",
+    "climate_years",
+    "dominant_crop_latest",
+    "corn_share_latest",
+    "soy_share_latest",
+    "rotation_sequence",
+    "cssi",
+    "cssi_class",
+    "max_corn_run",
+    "predicted_next_crop",
+    "avg_om_pct",
+    "avg_ph",
+    "total_aws_inches",
+    "avg_cec",
+    "avg_clay_pct",
+    "avg_sand_pct",
+    "dominant_soil",
+    "drainage_class",
+    "erosion_risk",
+    "soil_health_score",
+    "soil_health_class",
+    "ndvi_available",
+    "ndvi_years",
+    "ndvi_peak_mean",
+    "ndvi_season_mean",
+    "ndvi_cumulative_mean",
+    "ndvi_dip_count",
+    "canopy_vigor",
+)
 
 
 def build_master_table(
@@ -20,8 +60,9 @@ def build_master_table(
     thermal: Any | None,
     orchard: Any,
     runtime_bundle: Any | None = None,
+    final_project: Any | None = None,
 ) -> pd.DataFrame:
-    """Consolidate per-field / per-unit metrics across all pillars without hiding NaNs."""
+    """Consolidate per-field / per-unit metrics across Final Project + all pillars."""
     if runtime_bundle is not None and hasattr(runtime_bundle, "fields"):
         base = runtime_bundle.fields.drop(columns=["geometry"], errors="ignore").copy()
         base = base.rename(columns={"field_id": "unit_id"})
@@ -31,10 +72,13 @@ def build_master_table(
             c
             for c in (
                 "unit_id",
+                "grower_slug",
                 "county_name",
                 "crop_name",
                 "area_acres",
                 "area_ha",
+                "centroid_lat",
+                "centroid_lon",
                 "gdd",
                 "precip_mm",
                 "heat_stress_days",
@@ -48,21 +92,17 @@ def build_master_table(
         ]
         master = base[keep_cols].copy()
     else:
-        # Sample Fixtures mode: union of trial zones, pasture paddocks, and orchard units.
         frames = []
         if hasattr(trial_bundle, "zones_df") and not trial_bundle.zones_df.empty:
             cols = [c for c in ("zone_id", "crop", "treatment", "area_ha", "yield_ton_ha") if c in trial_bundle.zones_df.columns]
-            tdf = trial_bundle.zones_df[cols].copy()
-            tdf = tdf.rename(columns={"zone_id": "unit_id", "crop": "crop_name"})
+            tdf = trial_bundle.zones_df[cols].copy().rename(columns={"zone_id": "unit_id", "crop": "crop_name"})
             frames.append(tdf)
         if hasattr(pasture, "paddocks_summary") and not pasture.paddocks_summary.empty:
             cols = [c for c in ("paddock_id", "forage_species", "treatment", "area_ha") if c in pasture.paddocks_summary.columns]
-            pdf = pasture.paddocks_summary[cols].copy()
-            pdf = pdf.rename(columns={"paddock_id": "unit_id", "forage_species": "crop_name"})
+            pdf = pasture.paddocks_summary[cols].copy().rename(columns={"paddock_id": "unit_id", "forage_species": "crop_name"})
             frames.append(pdf)
         if hasattr(orchard, "unit_diagnostics") and not orchard.unit_diagnostics.empty:
-            odf = orchard.unit_diagnostics[["unit_id", "crop_variety"]].copy()
-            odf = odf.rename(columns={"crop_variety": "crop_name"})
+            odf = orchard.unit_diagnostics[["unit_id", "crop_variety"]].copy().rename(columns={"crop_variety": "crop_name"})
             frames.append(odf)
         if not frames:
             return pd.DataFrame(columns=["unit_id"])
@@ -70,43 +110,46 @@ def build_master_table(
         if "area_ha" in master.columns:
             master["area_acres"] = (master["area_ha"].astype(float) * 2.47105381).round(2)
 
-    # Merge Trial zone metrics
+    # Merge Final Project field_metrics (CSSI, Soil Health Score, seasonal climate, NDVI season metrics)
+    if final_project is not None and hasattr(final_project, "field_metrics") and not final_project.field_metrics.empty:
+        fp_df = final_project.field_metrics.copy()
+        fp_cols = [c for c in _FP_MERGE_COLS if c in fp_df.columns]
+        fp_sub = fp_df[fp_cols].rename(columns={"ndvi_available": "ndvi_available_fp"})
+        for col in list(fp_sub.columns):
+            if col != "unit_id" and col in master.columns:
+                fp_sub = fp_sub.drop(columns=[col])
+        if len(fp_sub.columns) > 1:
+            master = master.merge(fp_sub, on="unit_id", how="left")
+
+    # Merge Trial zone metrics + paired replicate economics
     if hasattr(trial_bundle, "zones_df") and not trial_bundle.zones_df.empty:
-        tcols = [c for c in ("zone_id", "treatment", "yield_ton_ha", "ndvi_auc") if c in trial_bundle.zones_df.columns]
-        tdf = trial_bundle.zones_df[tcols].rename(columns={"zone_id": "unit_id"})
-        for col in tdf.columns:
+        tcols = [c for c in ("zone_id", "field_id", "treatment", "replicate", "yield_ton_ha", "yield_cv_pct", "ndvi_auc") if c in trial_bundle.zones_df.columns]
+        tdf = trial_bundle.zones_df[tcols].copy()
+        join_col = "field_id" if "field_id" in tdf.columns and tdf["field_id"].isin(master["unit_id"]).any() else "zone_id"
+        tdf = tdf.rename(columns={join_col: "unit_id"}).drop(columns=["zone_id", "field_id"], errors="ignore")
+        if hasattr(roi, "replicate_economics") and not roi.replicate_economics.empty and "replicate" in tdf.columns:
+            econ = roi.replicate_economics[["replicate", "net_margin_delta_usd_ha"]].rename(
+                columns={"net_margin_delta_usd_ha": "pair_net_margin_delta_usd_ha"}
+            )
+            tdf = tdf.merge(econ, on="replicate", how="left")
+            tdf["pair_npk_offset_pct"] = round(float(roi.synthetic_npk_offset_pct), 2)
+        for col in list(tdf.columns):
             if col != "unit_id" and col in master.columns:
                 tdf = tdf.drop(columns=[col])
         if len(tdf.columns) > 1:
-            master = master.merge(tdf, on="unit_id", how="left")
+            master = master.merge(tdf.drop_duplicates(subset=["unit_id"]), on="unit_id", how="left")
 
     # Merge Pasture summary metrics
     if hasattr(pasture, "paddocks_summary") and not pasture.paddocks_summary.empty:
-        pcols = [
-            c
-            for c in ("paddock_id", "grazeable_dm_kg_ha", "carrying_capacity_ugg_ha", "rotation_status")
-            if c in pasture.paddocks_summary.columns
-        ]
+        pcols = [c for c in ("paddock_id", "grazeable_dm_kg_ha", "carrying_capacity_ugg_ha", "rotation_status") if c in pasture.paddocks_summary.columns]
         pdf = pasture.paddocks_summary[pcols].rename(columns={"paddock_id": "unit_id"})
         master = master.merge(pdf, on="unit_id", how="left")
 
     # Merge Thermal comfort metrics
     if thermal is not None and hasattr(thermal, "paddocks") and not thermal.paddocks.empty:
-        th_cols = [
-            c
-            for c in (
-                "paddock_id",
-                "thermal_comfort_score",
-                "shade_pct",
-                "latest_ndmi",
-                "twi_p95",
-                "lst_c",
-                "cooling_advantage_c",
-            )
-            if c in thermal.paddocks.columns
-        ]
+        th_cols = [c for c in ("paddock_id", "thermal_comfort_score", "shade_pct", "latest_ndmi", "twi_p95", "lst_c", "cooling_advantage_c") if c in thermal.paddocks.columns]
         th_df = thermal.paddocks[th_cols].rename(columns={"paddock_id": "unit_id"})
-        for col in th_df.columns:
+        for col in list(th_df.columns):
             if col != "unit_id" and col in master.columns:
                 th_df = th_df.drop(columns=[col])
         if len(th_df.columns) > 1:
@@ -114,7 +157,7 @@ def build_master_table(
 
     # Merge Orchard diagnostics & alert severity
     if hasattr(orchard, "unit_diagnostics") and not orchard.unit_diagnostics.empty:
-        odf = orchard.unit_diagnostics[["unit_id", "z_ndre"]].copy()
+        odf = orchard.unit_diagnostics[["unit_id", "z_ndre", "delta_ndre"]].copy()
         if hasattr(orchard, "alerts_df") and not orchard.alerts_df.empty:
             adf = orchard.alerts_df[["unit_id", "severity"]].rename(columns={"severity": "alert_severity"})
             odf = odf.merge(adf, on="unit_id", how="left")
@@ -146,6 +189,24 @@ def compute_column_coverage(master: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def build_unified_geojson(
+    master: pd.DataFrame,
+    runtime_bundle: Any | None = None,
+    trial_bundle: Any | None = None,
+) -> bytes:
+    """Export unified master attributes joined to EPSG:4326 field polygons."""
+    if runtime_bundle is not None and hasattr(runtime_bundle, "fields"):
+        geom_df = runtime_bundle.fields[["field_id", "geometry"]].rename(columns={"field_id": "unit_id"})
+    elif trial_bundle is not None and hasattr(trial_bundle, "zones_gdf"):
+        id_col = "zone_id" if "zone_id" in trial_bundle.zones_gdf.columns else "field_id"
+        geom_df = trial_bundle.zones_gdf[[id_col, "geometry"]].rename(columns={id_col: "unit_id"})
+    else:
+        return gc.to_geojson_bytes(gpd.GeoDataFrame())
+    merged = geom_df.merge(master, on="unit_id", how="left")
+    gdf = gc.compose_fields(gpd.GeoDataFrame(merged, geometry="geometry", crs="EPSG:4326"), source_layer="unified_master")
+    return gc.to_geojson_bytes(gdf)
+
+
 def build_kpi_summary_json(
     trial_bundle: Any,
     roi: Any,
@@ -154,12 +215,28 @@ def build_kpi_summary_json(
     orchard: Any,
     master: pd.DataFrame,
     runtime_bundle: Any | None = None,
+    final_project: Any | None = None,
 ) -> str:
-    """Serialize a structured JSON summary of KPIs, coverage, and caveats."""
+    """Serialize a structured JSON summary of KPIs, Final Project context, and coverage."""
+    fp_info: dict[str, Any] = {"available": False, "fields": 0}
+    if final_project is not None and hasattr(final_project, "field_metrics") and not final_project.field_metrics.empty:
+        fm = final_project.field_metrics
+        soil_cov = int(fm["soil_available"].sum()) if "soil_available" in fm.columns else 0
+        ndvi_cov = int(fm["ndvi_available"].sum()) if "ndvi_available" in fm.columns else 0
+        fp_info = {
+            "available": True,
+            "fields": len(fm),
+            "soil_coverage": f"{soil_cov}/{len(fm)}",
+            "ndvi_coverage": f"{ndvi_cov}/{len(fm)}",
+            "mean_cssi": round(float(fm["cssi"].mean()), 1) if "cssi" in fm.columns and fm["cssi"].notna().any() else None,
+            "sources": getattr(final_project, "sources", []),
+        }
+
     payload: dict[str, Any] = {
         "mode": "runtime" if runtime_bundle is not None else "sample_fixtures",
         "grower": getattr(runtime_bundle, "display_name", "Sample Fixtures"),
         "total_units": len(master),
+        "final_project": fp_info,
         "bio_input_roi": {
             "product_name": roi.product_name,
             "matched_replicates": roi.matched_replicates,

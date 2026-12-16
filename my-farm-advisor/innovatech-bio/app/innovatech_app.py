@@ -50,6 +50,8 @@ import pasture_metrics as pm  # noqa: E402
 import roi_calculator as rc  # noqa: E402
 from core import runtime_adapter as ra  # noqa: E402
 from core import data_inspector as di_table  # noqa: E402
+from core import final_project_adapter as fp_ad  # noqa: E402
+from core import geometry_composer as gc  # noqa: E402
 from core import map_helpers as mh  # noqa: E402
 from core import i18n as tr  # noqa: E402
 import thermal_comfort as thm  # noqa: E402
@@ -127,6 +129,14 @@ def load_runtime_suite(root_str: str, grower_slugs: tuple[str, ...]) -> Any:
     bundles = [ra.load_grower(slug, root) for slug in grower_slugs]
     bundle = ra.combine_bundles(bundles)
     return ra.build_suite(bundle)
+
+
+@st.cache_resource(show_spinner=False)
+def load_final_project_bundle(grower_slugs: tuple[str, ...]) -> Any | None:
+    try:
+        return fp_ad.load_final_project(grower_slugs)
+    except Exception:
+        return None
 
 
 @st.cache_resource(show_spinner="Preparing field rasters…")
@@ -374,6 +384,7 @@ def view_overview(
     orchard: Any,
     lang: str = "en",
     runtime_bundle: Any | None = None,
+    final_project: Any | None = None,
 ) -> None:
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
     alerts = orchard.alerts_df
@@ -463,13 +474,29 @@ def view_overview(
         show_table(coverage)
         st.caption(tr.t(lang, "coverage_note"))
 
-    master = di_table.build_master_table(trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle)
+    master = di_table.build_master_table(
+        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+    )
     with st.expander(tr.t(lang, "expander_master_table")):
         show_table(master)
     with st.expander(tr.t(lang, "expander_column_coverage")):
         show_table(di_table.compute_column_coverage(master))
+    if final_project is not None:
+        if not final_project.weather_seasonal.empty:
+            with st.expander(tr.t(lang, "expander_fp_weather")):
+                show_table(final_project.weather_seasonal)
+        if not final_project.crop_history.empty:
+            with st.expander(tr.t(lang, "expander_fp_crop_history")):
+                show_table(final_project.crop_history)
+        if not final_project.ndvi_scenes.empty:
+            with st.expander(tr.t(lang, "expander_fp_ndvi_scenes")):
+                show_table(final_project.ndvi_scenes)
+    if runtime_bundle is not None and hasattr(runtime_bundle, "fields"):
+        composed = gc.compose_fields(runtime_bundle.fields, metric_col="latest_ndvi", source_layer="overview_fields")
+        with st.expander(tr.t(lang, "expander_geom_audit")):
+            show_table(gc.geometry_audit_summary(composed))
     with st.expander(tr.t(lang, "section_data_exports")):
-        c1, c2 = st.columns(2)
+        c1, c2, c3 = st.columns(3)
         c1.download_button(
             tr.t(lang, "download_master_csv"),
             master.to_csv(index=False).encode(),
@@ -479,10 +506,19 @@ def view_overview(
         )
         c2.download_button(
             tr.t(lang, "download_kpi_json"),
-            di_table.build_kpi_summary_json(trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle).encode(),
+            di_table.build_kpi_summary_json(
+                trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle, final_project=final_project
+            ).encode(),
             "suite_kpi_summary.json",
             "application/json",
             key="overview_kpi_json",
+        )
+        c3.download_button(
+            tr.t(lang, "download_unified_geojson"),
+            di_table.build_unified_geojson(master, runtime_bundle=runtime_bundle, trial_bundle=trial),
+            "unified_fields.geojson",
+            "application/geo+json",
+            key="overview_unified_geojson",
         )
 
 
@@ -821,6 +857,7 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
     with map_col:
         if not alerts.empty:
             pins = gpd.GeoDataFrame(alerts, geometry=gpd.points_from_xy(alerts["lon"], alerts["lat"]), crs="EPSG:4326")
+            buffers = gc.compose_alert_buffers(alerts, boundary_gdf=bundle.units_gdf)
             fig = point_map(
                 pins,
                 "severity",
@@ -829,7 +866,22 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
                 hover_data={"z_ndre": ":.2f", "delta_ndre": ":.2f", "ndwi": ":.2f"},
                 boundary_gdf=bundle.units_gdf,
             )
+            if not buffers.empty:
+                lons_b, lats_b = mh.boundary_lines(buffers)
+                if lons_b:
+                    fig.add_trace(
+                        go.Scattermap(
+                            lon=lons_b,
+                            lat=lats_b,
+                            mode="lines",
+                            line=dict(color="#FFB300", width=2),
+                            name="Scouting buffer",
+                            hoverinfo="skip",
+                            showlegend=False,
+                        )
+                    )
             chart(fig)
+            st.caption(tr.t(lang, "caption_alert_buffers"))
         else:
             st.success(tr.t(lang, "success_no_alerts_window"))
     with rank_col:
@@ -860,6 +912,14 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
                 "innovatech_bio_orchard_alerts.csv",
                 "text/csv",
             )
+            buffers = gc.compose_alert_buffers(alerts, boundary_gdf=bundle.units_gdf)
+            if not buffers.empty:
+                st.download_button(
+                    tr.t(lang, "download_alert_buffers_geojson"),
+                    gc.to_geojson_bytes(buffers),
+                    "innovatech_bio_orchard_alert_buffers.geojson",
+                    "application/geo+json",
+                )
 
 
 def field_context_map(
@@ -938,7 +998,7 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
 
     k = int(st.segmented_control(tr.t(lang, "label_zones_k"), options=[3, 4, 5], default=3) or 3)
     prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
-    zones = prescription.zones_gdf
+    zones = gc.compose_vrt_zones(prescription.zones_gdf, boundary_gdf=field_gdf)
     high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
 
     metric_row(
@@ -1118,6 +1178,7 @@ def view_report(
     thermal: Any | None,
     lang: str = "en",
     runtime_bundle: Any | None = None,
+    final_project: Any | None = None,
 ) -> None:
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
@@ -1150,16 +1211,27 @@ def view_report(
         ]
     )
     report = build_suite_report(trial, roi, pasture, orchard, thermal, lang=lang)
-    master = di_table.build_master_table(trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle)
-    c1, c2, c3 = st.columns(3)
+    master = di_table.build_master_table(
+        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+    )
+    c1, c2, c3, c4 = st.columns(4)
     c1.download_button(tr.t(lang, "download_grower_report"), report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
     c2.download_button(tr.t(lang, "download_master_csv"), master.to_csv(index=False).encode(), "master_intelligence_summary.csv", "text/csv", key="report_master_csv")
     c3.download_button(
         tr.t(lang, "download_kpi_json"),
-        di_table.build_kpi_summary_json(trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle).encode(),
+        di_table.build_kpi_summary_json(
+            trial, roi, pasture, thermal, orchard, master, runtime_bundle=runtime_bundle, final_project=final_project
+        ).encode(),
         "suite_kpi_summary.json",
         "application/json",
         key="report_kpi_json",
+    )
+    c4.download_button(
+        tr.t(lang, "download_unified_geojson"),
+        di_table.build_unified_geojson(master, runtime_bundle=runtime_bundle, trial_bundle=trial),
+        "unified_fields.geojson",
+        "application/geo+json",
+        key="report_unified_geojson",
     )
     st.markdown(report)
 
@@ -1292,6 +1364,7 @@ with head_right:
     )
 
 runtime_bundle: Any | None = None
+final_project_bundle: Any | None = None
 if source == "runtime":
     pipeline_root = runtime_root
     growers = runtime_growers
@@ -1316,6 +1389,7 @@ if source == "runtime":
         st.error(tr.t(lang, "err_load_suite", slugs=", ".join(slugs), exc=exc))
         st.stop()
     runtime_bundle = suite.bundle
+    final_project_bundle = load_final_project_bundle(slugs)
     trial_bundle, roi = suite.trial, suite.roi
     pasture, thermal, orchard = suite.pasture, suite.thermal, suite.orchard
     cov = runtime_bundle.coverage
@@ -1364,7 +1438,10 @@ tabs = st.tabs(
 )
 
 with tabs[0]:
-    view_overview(trial_bundle, roi, pasture, thermal, orchard, lang=lang, runtime_bundle=runtime_bundle)
+    view_overview(
+        trial_bundle, roi, pasture, thermal, orchard,
+        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle,
+    )
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_overview_note"))
 with tabs[1]:
@@ -1376,6 +1453,9 @@ with tabs[3]:
 with tabs[4]:
     view_drone(runtime_bundle, lang=lang)
 with tabs[5]:
-    view_report(trial_bundle, roi, pasture, orchard, thermal, lang=lang, runtime_bundle=runtime_bundle)
+    view_report(
+        trial_bundle, roi, pasture, orchard, thermal,
+        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle,
+    )
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_report_note"))

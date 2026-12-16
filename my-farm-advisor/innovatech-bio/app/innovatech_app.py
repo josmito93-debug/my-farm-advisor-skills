@@ -249,6 +249,20 @@ def polygon_map(
         fig = px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
     else:
         fig = px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
+    # Outline every polygon so fields with NaN metrics still appear on the map.
+    lons, lats = mh.boundary_lines(data)
+    if lons:
+        fig.add_trace(
+            go.Scattermap(
+                lon=lons,
+                lat=lats,
+                mode="lines",
+                line=dict(color="#FFFFFF", width=1.5),
+                name="Field boundary",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
     fig.update_layout(map_layers=mh.satellite_layers())
     return fig
 
@@ -262,13 +276,15 @@ def point_map(
     hover_data: dict[str, Any] | None = None,
     size_col: str | None = None,
     height: int = 430,
+    boundary_gdf: gpd.GeoDataFrame | None = None,
 ) -> Any:
     data = gdf.copy()
     cents = centroids_4326(data)
     data["_lat"] = cents.y.to_numpy()
     data["_lon"] = cents.x.to_numpy()
     key = _location_key(data)
-    view = mh.fit_map_view(data)
+    fit_gdf = boundary_gdf if boundary_gdf is not None and not boundary_gdf.empty else data
+    view = mh.fit_map_view(fit_gdf)
     kwargs: dict[str, Any] = dict(
         data_frame=data,
         lat="_lat",
@@ -289,6 +305,20 @@ def point_map(
         fig = px.scatter_map(color_discrete_map=color_map, **kwargs)
     else:
         fig = px.scatter_map(color_continuous_scale=color_scale or "YlGn", **kwargs)
+    if boundary_gdf is not None and not boundary_gdf.empty:
+        lons, lats = mh.boundary_lines(boundary_gdf)
+        if lons:
+            fig.add_trace(
+                go.Scattermap(
+                    lon=lons,
+                    lat=lats,
+                    mode="lines",
+                    line=dict(color="#FFFFFF", width=1.5),
+                    name="Field boundary",
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
     fig.update_layout(map_layers=mh.satellite_layers())
     return fig
 
@@ -766,6 +796,7 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
                 tr.t(lang, "map_title_alert_pins"),
                 color_map={"CRITICAL": "#C62828", "WATCH": "#F9A825", "LOW": "#1565C0"},
                 hover_data={"z_ndre": ":.2f", "delta_ndre": ":.2f", "ndwi": ":.2f"},
+                boundary_gdf=bundle.units_gdf,
             )
             chart(fig)
         else:

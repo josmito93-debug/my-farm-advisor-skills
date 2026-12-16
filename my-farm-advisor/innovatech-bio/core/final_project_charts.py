@@ -389,3 +389,63 @@ def om_awc_scatter_figure(
         labels={"avg_om_pct": "Organic Matter (%)", "total_aws_inches": "Available Water Capacity (in)", "soil_health_score": "Soil Health"},
     )
     return fig, status
+
+
+def soil_texture_figure(
+    field_metrics: pd.DataFrame,
+    title: str = "SSURGO Soil Texture (Sand / Silt / Clay %)",
+) -> tuple[go.Figure | None, str]:
+    """Stacked horizontal bar chart of Sand/Silt/Clay % for covered SSURGO fields."""
+    if field_metrics is None or field_metrics.empty:
+        return None, "no_data"
+    if not {"avg_sand_pct", "avg_clay_pct"}.issubset(field_metrics.columns):
+        return None, "no_data"
+    covered = field_metrics.dropna(subset=["avg_sand_pct", "avg_clay_pct"]).copy()
+    if covered.empty:
+        return None, "no_data"
+    covered["avg_silt_pct"] = (100.0 - covered["avg_sand_pct"] - covered["avg_clay_pct"]).clip(lower=0.0)
+    long = covered.melt(
+        id_vars=["unit_id"],
+        value_vars=["avg_sand_pct", "avg_silt_pct", "avg_clay_pct"],
+        var_name="Fraction",
+        value_name="Percent",
+    )
+    long["Fraction"] = long["Fraction"].map({"avg_sand_pct": "Sand", "avg_silt_pct": "Silt", "avg_clay_pct": "Clay"})
+    fig = px.bar(
+        long,
+        x="Percent",
+        y="unit_id",
+        color="Fraction",
+        orientation="h",
+        color_discrete_map={"Sand": "#e0a526", "Silt": "#9aa59c", "Clay": "#6d4c9f"},
+        title=title,
+        labels={"Percent": "% by weight", "unit_id": ""},
+    )
+    fig.update_xaxes(range=[0, 100])
+    status = "partial" if len(covered) < len(field_metrics) else "ok"
+    return fig, status
+
+
+def soil_ph_cec_figure(
+    field_metrics: pd.DataFrame,
+    title: str = "Soil pH vs. CEC (Covered Fields Only)",
+) -> tuple[go.Figure | None, str]:
+    """Scatter of pH vs CEC with 6.0-7.0 optimal pH band highlighted."""
+    if field_metrics is None or field_metrics.empty:
+        return None, "no_data"
+    if not {"avg_ph", "avg_cec"}.issubset(field_metrics.columns):
+        return None, "no_data"
+    covered = field_metrics.dropna(subset=["avg_ph", "avg_cec"]).copy()
+    if covered.empty:
+        return None, "no_data"
+    fig = px.scatter(
+        covered,
+        x="avg_ph",
+        y="avg_cec",
+        hover_name="display_name" if "display_name" in covered.columns else "unit_id",
+        title=title,
+        labels={"avg_ph": "Soil pH", "avg_cec": "CEC (meq/100g)"},
+    )
+    fig.add_vrect(x0=6.0, x1=7.0, fillcolor="rgba(27,127,59,0.12)", line_width=0, annotation_text="Optimal pH 6.0–7.0")
+    status = "partial" if len(covered) < len(field_metrics) else "ok"
+    return fig, status

@@ -538,6 +538,16 @@ def view_overview(
         show_table(master)
     with st.expander(tr.t(lang, "expander_column_coverage")):
         show_table(di_table.compute_column_coverage(master))
+    with st.expander("Evidence Source Matrix (Survey vs. Proxy vs. Measured)"):
+        evidence_df = pd.DataFrame(
+            [
+                {"Evidence Class": "Public Survey (SSURGO)", "Metrics": "OM%, pH, CEC, AWC, Sand/Clay%, Soil Health Score", "Decision Use": "Baseline context only — not a current lab fertility test"},
+                {"Evidence Class": "Satellite Optical Proxy (>=95% cloud-free)", "Metrics": "NDVI, NDRE, NDMI, Canopy Vigor, Orchard Z-NDRE", "Decision Use": "Screening & scouting prioritization — not direct yield/disease proof"},
+                {"Evidence Class": "Modeled / Advisory Geometry", "Metrics": "TWI P95, THI Thermal Comfort, Refuge Outlines, Alert Buffers (50/100/150 m)", "Decision Use": "Advisory operational planning — verify on site"},
+                {"Evidence Class": "Trial / Lab / Machine Export", "Metrics": "Treated vs. Control Yield, NPK Offset, Net Margin, VRT GPKG/SHP/ISO-XML", "Decision Use": "Direct operational & economic evaluation"},
+            ]
+        )
+        show_table(evidence_df)
     if final_project is not None:
         if not final_project.weather_seasonal.empty:
             with st.expander(tr.t(lang, "expander_fp_weather")):
@@ -668,6 +678,16 @@ def view_storylines(
         f_om, _ = fp_charts.om_awc_scatter_figure(fm)
         if f_om is not None:
             chart(f_om, height=340)
+
+    tx1, tx2 = st.columns(2)
+    with tx1:
+        f_tex, _ = fp_charts.soil_texture_figure(fm)
+        if f_tex is not None:
+            chart(f_tex, height=320)
+    with tx2:
+        f_ph, _ = fp_charts.soil_ph_cec_figure(fm)
+        if f_ph is not None:
+            chart(f_ph, height=320)
 
     ndvi_df = final_project.ndvi_scenes
     if not ndvi_df.empty and (ndvi_df["unit_id"].astype(str) == selected_id).any():
@@ -1259,6 +1279,17 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
     prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
     zones = gc.compose_vrt_zones(prescription.zones_gdf, boundary_gdf=field_gdf)
     high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
+
+    ndvi_arr = np.asarray(stack.arrays.get("ndvi"), dtype=float)
+    valid_vals = ndvi_arr[np.asarray(stack.mask, dtype=bool) & np.isfinite(ndvi_arr)]
+    if valid_vals.size > 0 and float(np.mean(valid_vals)) > 0:
+        cv_pct = 100.0 * float(np.std(valid_vals)) / float(np.mean(valid_vals))
+        if cv_pct < 15.0:
+            st.warning(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (< 15%) — uniform rate recommended; VRT may not pay.")
+        elif cv_pct <= 25.0:
+            st.info(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (15–25%) — VRT seeding & nitrogen likely pay.")
+        else:
+            st.success(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (> 25%) — high variability; all VRT applications likely pay.")
 
     metric_row(
         [

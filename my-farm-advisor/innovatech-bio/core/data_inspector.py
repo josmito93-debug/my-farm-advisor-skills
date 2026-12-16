@@ -14,6 +14,7 @@ import geopandas as gpd
 import pandas as pd
 
 from core import geometry_composer as gc
+from core import i18n as tr
 
 _FP_MERGE_COLS = (
     "unit_id",
@@ -261,3 +262,129 @@ def build_kpi_summary_json(
         },
     }
     return json.dumps(payload, indent=2)
+
+
+def build_suite_report(
+    trial_bundle: Any,
+    roi: Any,
+    pasture: Any,
+    orchard: Any,
+    thermal: Any | None = None,
+    lang: str = "en",
+    final_project: Any | None = None,
+    latest_spray: dict[str, Any] | None = None,
+) -> str:
+    """Build the bilingual Markdown executive report across Final Project + all pillars."""
+    lines = [
+        tr.t(lang, "report_title"),
+        "",
+        tr.t(lang, "report_coverage"),
+        f"- {tr.localized_badge(trial_bundle.coverage_badge, lang)}",
+        f"- {tr.localized_badge(pasture.coverage_badge, lang)}",
+        f"- {tr.localized_badge(orchard.coverage_badge, lang)}",
+    ]
+    if final_project is not None and hasattr(final_project, "field_metrics") and not final_project.field_metrics.empty:
+        fm = final_project.field_metrics
+        soil_cov = f"{int(fm['soil_available'].sum())}/{len(fm)}" if "soil_available" in fm.columns else "0/0"
+        ndvi_cov = f"{int(fm['ndvi_available'].sum())}/{len(fm)}" if "ndvi_available" in fm.columns else "0/0"
+        mean_cssi = f"{float(fm['cssi'].mean()):.1f}" if "cssi" in fm.columns and fm["cssi"].notna().any() else tr.t(lang, "n_a")
+        lines.extend(
+            [
+                "",
+                tr.t(lang, "report_fp_heading"),
+                tr.t(lang, "report_fp_line", fields=len(fm), cssi=mean_cssi, soil=soil_cov, ndvi=ndvi_cov),
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            tr.t(lang, "report_pillar1"),
+            tr.t(lang, "report_product", name=roi.product_name),
+            tr.t(lang, "report_matched_replicates", matched=roi.matched_replicates, total=roi.total_zones),
+            tr.t(lang, "report_npk_offset", pct=roi.synthetic_npk_offset_pct, kg=roi.synthetic_npk_offset_kg_ha),
+            tr.t(lang, "report_fertilizer_savings", value=roi.fertilizer_cost_savings_usd_ha),
+            tr.t(lang, "report_yield_lift", value=roi.mean_yield_delta_pct),
+            tr.t(lang, "report_net_margin_delta", value=roi.net_margin_delta_usd_ha),
+            tr.t(lang, "report_bio_roi", value=roi.bio_input_roi_pct),
+            tr.t(lang, "report_stress_resilience", value=roi.stress_resilience_rating),
+        ]
+    )
+    if latest_spray:
+        lines.extend(
+            [
+                "",
+                tr.t(lang, "report_spray_heading"),
+                tr.t(
+                    lang,
+                    "report_spray_line",
+                    date=latest_spray.get("date", ""),
+                    status=latest_spray.get("status", ""),
+                    score=latest_spray.get("score", 0),
+                    reason=latest_spray.get("reason", ""),
+                ),
+            ]
+        )
+
+    lines.extend(["", tr.t(lang, "report_pillar2")])
+    summary = pasture.paddocks_summary
+    if not summary.empty:
+        for _, row in summary.iterrows():
+            lines.append(
+                tr.t(
+                    lang,
+                    "report_paddock_line",
+                    paddock=row["paddock_id"],
+                    treatment=row["treatment"],
+                    species=row["forage_species"],
+                    dm=row["total_dm_kg_ha"],
+                    ugg=row["carrying_capacity_ugg_ha"],
+                    status=row["rotation_status"],
+                )
+            )
+    if thermal is not None:
+        lines.extend(
+            [
+                "",
+                tr.t(lang, "report_thermal_heading"),
+                f"- {thermal.banner_text}",
+                tr.t(lang, "report_shade_chm", value=tr.localized_badge(thermal.badges["shade_chm"], lang)),
+                tr.t(lang, "report_lst", value=tr.localized_badge(thermal.badges["lst"], lang)),
+            ]
+        )
+        if thermal.heat_wave and not thermal.refuges.empty:
+            refuges = ", ".join(
+                f"{row['paddock_id']} ({row['thermal_comfort_score']:.1f}, {row['cooling_advantage_c']:+.2f} °C)"
+                for _, row in thermal.refuges.iterrows()
+            )
+            lines.append(tr.t(lang, "report_heat_refuge", value=refuges))
+        else:
+            lines.append(tr.t(lang, "report_no_heatwave"))
+    lines.extend(["", tr.t(lang, "report_pillar3")])
+    alerts = orchard.alerts_df
+    if alerts.empty:
+        lines.append(tr.t(lang, "report_no_alerts"))
+    else:
+        for _, row in alerts.iterrows():
+            lines.append(
+                tr.t(
+                    lang,
+                    "report_alert_line",
+                    severity=row["severity"],
+                    unit=row["unit_id"],
+                    trigger=row["primary_trigger"],
+                    intervention=row["recommended_intervention"],
+                )
+            )
+    lines.extend(
+        [
+            "",
+            tr.t(lang, "report_caveats"),
+            tr.t(lang, "report_caveat_cloud"),
+            tr.t(lang, "report_caveat_partial"),
+            tr.t(lang, "report_caveat_models"),
+            tr.t(lang, "report_caveat_drone"),
+            "",
+        ]
+    )
+    return "\n".join(lines)

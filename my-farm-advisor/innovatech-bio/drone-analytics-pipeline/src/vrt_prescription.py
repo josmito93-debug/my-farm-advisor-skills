@@ -229,14 +229,17 @@ def export_vrt_prescription(
     out.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
 
-    zones_utm = prescription.zones_gdf_utm
-    zones_shp = zones_utm.rename(columns=SHAPEFILE_FIELD_MAP)[list(SHAPEFILE_FIELD_MAP.values()) + ["geometry"]]
+    zones_4326 = gpd.GeoDataFrame(prescription.zones_gdf, geometry="geometry", crs="EPSG:4326")
+    utm_crs = prescription.zones_gdf_utm.crs
+    zones_utm = zones_4326.to_crs(utm_crs) if not zones_4326.empty else prescription.zones_gdf_utm
+    shp_cols = [c for c in SHAPEFILE_FIELD_MAP if c in zones_utm.columns]
+    zones_shp = zones_utm.rename(columns=SHAPEFILE_FIELD_MAP)[[SHAPEFILE_FIELD_MAP[c] for c in shp_cols] + ["geometry"]]
 
     if "gpkg" in formats:
         gpkg_path = out / "vrt_prescription.gpkg"
         if gpkg_path.exists():
             gpkg_path.unlink()
-        gpd.GeoDataFrame(prescription.zones_gdf, geometry="geometry", crs="EPSG:4326").to_file(
+        zones_4326.to_file(
             gpkg_path, driver="GPKG", layer="vrt_zones"
         )
         paths["gpkg"] = gpkg_path
@@ -247,7 +250,7 @@ def export_vrt_prescription(
             stale = out / f"vrt_prescription{suffix}"
             if stale.exists():
                 stale.unlink()
-        gpd.GeoDataFrame(zones_shp, geometry="geometry", crs=zones_utm.crs).to_file(
+        gpd.GeoDataFrame(zones_shp, geometry="geometry", crs=utm_crs).to_file(
             shp_path, driver="ESRI Shapefile"
         )
         paths["shp"] = shp_path
@@ -259,26 +262,14 @@ def export_vrt_prescription(
 
     if "csv" in formats:
         csv_path = out / "vrt_zones_summary.csv"
+        base_cols = ["zone_id", "zone_name", "area_ha", "rate_l_ha", "product", "vigor_idx", "mean_ndvi", "mean_ndre", "mean_chm_m", "mean_twi"]
+        extra_cols = [c for c in ("consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones_4326.columns]
+        csv_cols = [c for c in base_cols if c in zones_4326.columns] + extra_cols
         with csv_path.open("w", newline="", encoding="utf-8") as fh:
             writer = csv.writer(fh)
-            writer.writerow(
-                ["zone_id", "zone_name", "area_ha", "rate_l_ha", "product", "vigor_idx", "mean_ndvi", "mean_ndre", "mean_chm_m", "mean_twi"]
-            )
-            for _, row in prescription.zones_gdf.iterrows():
-                writer.writerow(
-                    [
-                        row["zone_id"],
-                        row["zone_name"],
-                        row["area_ha"],
-                        row["rate_l_ha"],
-                        row["product"],
-                        row["vigor_idx"],
-                        row["mean_ndvi"],
-                        row["mean_ndre"],
-                        row["mean_chm_m"],
-                        row["mean_twi"],
-                    ]
-                )
+            writer.writerow(csv_cols)
+            for _, row in zones_4326.iterrows():
+                writer.writerow([row[c] for c in csv_cols])
         paths["csv"] = csv_path
 
     metadata_path = out / "vrt_prescription.json"

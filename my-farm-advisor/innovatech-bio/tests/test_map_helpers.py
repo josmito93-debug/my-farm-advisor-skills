@@ -135,6 +135,25 @@ class TestOverlays(unittest.TestCase):
         self.assertIsNone(lons[-1])
         self.assertEqual(sum(1 for lon in lons if lon is not None), 5)
 
+    def test_polygon_map_includes_missing_coverage_and_boundary_traces(self) -> None:
+        gdf = gpd.GeoDataFrame(
+            {"unit_id": ["f1", "f2"], "soil_health_score": [82.0, None]},
+            geometry=[box(-87.85, 40.76, -87.84, 40.77), box(-87.84, 40.76, -87.83, 40.77)],
+            crs="EPSG:4326",
+        )
+        fig = mh.polygon_map(gdf, "soil_health_score", "Soil Health")
+        self.assertIsNotNone(fig)
+        trace_names = [t.name for t in fig.data]
+        self.assertIn("No coverage", trace_names)
+        self.assertIn("Field boundary", trace_names)
+
+    def test_i18n_en_es_key_parity(self) -> None:
+        from core import i18n as tr
+
+        en_keys = set(tr._STRINGS["en"].keys())
+        es_keys = set(tr._STRINGS["es"].keys())
+        self.assertEqual(en_keys, es_keys)
+
 
 if __name__ == "__main__":
     unittest.main()

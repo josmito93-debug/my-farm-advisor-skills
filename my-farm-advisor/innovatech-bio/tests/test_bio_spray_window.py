@@ -44,6 +44,11 @@ class TestBioSprayWindow(unittest.TestCase):
         self.assertEqual(out.iloc[0]["status"], "OPTIMAL")
         self.assertEqual(out.iloc[1]["status"], "AVOID")
 
+    def test_high_solar_uv_penalizes_window(self) -> None:
+        res = bsw.score_spray_window(temp_c=22.0, rh_pct=65.0, precip_mm=0.0, solar_mj=26.5, lang="en")
+        self.assertEqual(res.status, "CAUTION")
+        self.assertIn("UV/solar", res.reason)
+
 
 if __name__ == "__main__":
     unittest.main()

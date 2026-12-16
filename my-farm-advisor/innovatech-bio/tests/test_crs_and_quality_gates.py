@@ -47,6 +47,18 @@ class TestCrsGovernance(unittest.TestCase):
         self.assertEqual(int(enriched.loc[0, "utm_epsg"]), 32616)
         self.assertAlmostEqual(float(enriched.loc[0, "area_ha"]), 20.0, delta=0.05)
 
+    def test_per_feature_utm_across_il_ia_ne(self) -> None:
+        il_utm = Polygon([(428000, 4512000), (428500, 4512000), (428500, 4512400), (428000, 4512400)])
+        ne_utm = Polygon([(618000, 4524000), (618500, 4524000), (618500, 4524400), (618000, 4524400)])
+        il_4326 = gpd.GeoSeries([il_utm], crs="EPSG:32616").to_crs("EPSG:4326").iloc[0]
+        ne_4326 = gpd.GeoSeries([ne_utm], crs="EPSG:32614").to_crs("EPSG:4326").iloc[0]
+        both = gpd.GeoDataFrame({"id": ["IL", "NE"]}, geometry=[il_4326, ne_4326], crs="EPSG:4326")
+        enriched = crs_gov.enrich_with_metric_geometry(both)
+        self.assertEqual(int(enriched.loc[0, "utm_epsg"]), 32616)
+        self.assertEqual(int(enriched.loc[1, "utm_epsg"]), 32614)
+        self.assertAlmostEqual(float(enriched.loc[0, "area_ha"]), 20.0, delta=0.05)
+        self.assertAlmostEqual(float(enriched.loc[1, "area_ha"]), 20.0, delta=0.05)
+
 
 class TestQualityGates(unittest.TestCase):
     def test_optical_cloud_gate_boundary_95_percent(self) -> None:

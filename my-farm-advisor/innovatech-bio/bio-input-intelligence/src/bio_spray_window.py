@@ -41,6 +41,7 @@ def score_spray_window(
     rh = float(rh_pct)
     rain = float(precip_mm) if precip_mm is not None and not pd.isna(precip_mm) else 0.0
     wind = float(wind_kmh) if wind_kmh is not None and not pd.isna(wind_kmh) else None
+    solar = float(solar_mj) if solar_mj is not None and not pd.isna(solar_mj) else None
 
     score = 100
     reasons_en: list[str] = []
@@ -86,6 +87,17 @@ def score_spray_window(
             score -= 15
             reasons_en.append(f"breezy {wind:.1f} km/h")
             reasons_es.append(f"viento {wind:.1f} km/h")
+
+    # Optional solar / UV degradation risk on foliar microbes
+    if solar is not None:
+        if solar > 24.0:
+            score -= 30
+            reasons_en.append(f"high UV/solar {solar:.1f} MJ/m² (spray at dusk/dawn)")
+            reasons_es.append(f"radiación alta {solar:.1f} MJ/m² (aplicar al amanecer/atardecer)")
+        elif solar > 18.0:
+            score -= 15
+            reasons_en.append(f"strong solar {solar:.1f} MJ/m²")
+            reasons_es.append(f"radiación solar {solar:.1f} MJ/m²")
 
     score = max(0, min(100, int(round(score))))
     if score >= 75:

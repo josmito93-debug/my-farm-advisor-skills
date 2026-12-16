@@ -86,19 +86,38 @@ def to_storage(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 
 
 def compute_metric_areas(gdf: gpd.GeoDataFrame) -> pd.DataFrame:
-    """Compute accurate metric area (m2, ha, acres) and EPSG:4326 centroids via local UTM projection."""
-    projected, utm_epsg = to_metric(gdf)
-    area_sqm = projected.geometry.area.astype(float)
-    centroids_utm = projected.geometry.centroid
-    centroids_4326 = gpd.GeoSeries(centroids_utm, crs=f"EPSG:{utm_epsg}").to_crs(epsg=STORAGE_EPSG)
+    """Compute accurate metric area (m2, ha, acres) and EPSG:4326 centroids per feature via local UTM."""
+    checked = assert_storage_crs(gdf)
+    if checked.empty:
+        return pd.DataFrame(
+            columns=["utm_epsg", "area_sqm", "area_ha", "area_acres", "centroid_lon", "centroid_lat"],
+            index=gdf.index,
+        )
+    rep_pts = checked.geometry.representative_point()
+    epsgs = pd.Series(
+        [utm_epsg_for(float(pt.x), float(pt.y)) for pt in rep_pts],
+        index=checked.index,
+        dtype=int,
+    )
+    area_sqm = pd.Series(index=checked.index, dtype=float)
+    c_lon = pd.Series(index=checked.index, dtype=float)
+    c_lat = pd.Series(index=checked.index, dtype=float)
+
+    for epsg, idxs in epsgs.groupby(epsgs).groups.items():
+        grp = checked.loc[idxs].to_crs(epsg=int(epsg))
+        area_sqm.loc[idxs] = grp.geometry.area.astype(float)
+        cents_4326 = gpd.GeoSeries(grp.geometry.centroid, crs=f"EPSG:{int(epsg)}").to_crs(epsg=STORAGE_EPSG)
+        c_lon.loc[idxs] = cents_4326.x.astype(float)
+        c_lat.loc[idxs] = cents_4326.y.astype(float)
+
     return pd.DataFrame(
         {
-            "utm_epsg": utm_epsg,
+            "utm_epsg": epsgs,
             "area_sqm": area_sqm.round(2),
             "area_ha": (area_sqm / SQM_PER_HECTARE).round(4),
             "area_acres": (area_sqm / SQM_PER_ACRE).round(4),
-            "centroid_lon": centroids_4326.x.round(6),
-            "centroid_lat": centroids_4326.y.round(6),
+            "centroid_lon": c_lon.round(6),
+            "centroid_lat": c_lat.round(6),
         },
         index=gdf.index,
     )

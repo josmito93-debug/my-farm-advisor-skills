@@ -60,17 +60,10 @@ def validate_polygons(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
 
 
 def _utm_area_ha(gdf: gpd.GeoDataFrame) -> pd.Series:
-    """Compute area_ha per feature using each feature's own local UTM zone."""
+    """Compute area_ha per feature using crs_governance.compute_metric_areas."""
     if gdf.empty:
         return pd.Series(dtype=float)
-    areas = pd.Series(index=gdf.index, dtype=float)
-    cents = gdf.geometry.centroid
-    epsgs = [crs_gov.utm_epsg_for(float(c.x), float(c.y)) for c in cents]
-    work = gdf.copy()
-    work["_utm_epsg"] = epsgs
-    for epsg, grp in work.groupby("_utm_epsg"):
-        areas.loc[grp.index] = (grp.to_crs(epsg=int(epsg)).geometry.area / SQM_PER_HA).round(3)
-    return areas
+    return crs_gov.compute_metric_areas(gdf)["area_ha"].round(3)
 
 
 def compose_fields(

@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import math
 from typing import Any
 
 import geopandas as gpd
 import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+
+from core import crs_governance as crs_gov
 
 ESRI_WORLD_IMAGERY = (
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/"
@@ -193,3 +198,188 @@ def boundary_lines(gdf: gpd.GeoDataFrame) -> tuple[list[Any], list[Any]]:
                 lons.extend(list(xs) + [None])
                 lats.extend(list(ys) + [None])
     return lons, lats
+
+
+def centroids_4326(gdf: gpd.GeoDataFrame) -> gpd.GeoSeries:
+    """Compute per-feature local-UTM centroids reprojected to EPSG:4326."""
+    if gdf is None or gdf.empty:
+        return gpd.GeoSeries([], crs="EPSG:4326")
+    projected = gdf if gdf.crs is not None and str(gdf.crs).upper() == "EPSG:4326" else gdf.to_crs("EPSG:4326")
+    metrics = crs_gov.compute_metric_areas(projected)
+    return gpd.GeoSeries(
+        gpd.points_from_xy(metrics["centroid_lon"], metrics["centroid_lat"]),
+        index=projected.index,
+        crs="EPSG:4326",
+    )
+
+
+def location_key(gdf: gpd.GeoDataFrame) -> str:
+    """Resolve the primary feature identifier column for Plotly maps."""
+    for key in ("zone_id", "paddock_id", "unit_id", "field_id", "feature_id"):
+        if key in gdf.columns:
+            return key
+    raise KeyError("GeoDataFrame needs zone_id, paddock_id, unit_id, field_id, or feature_id for mapping.")
+
+
+def polygon_map(
+    gdf: gpd.GeoDataFrame,
+    value: str | None,
+    title: str,
+    colorscale: str = "YlGn",
+    color_column: str | None = None,
+    color_map: dict[str, str] | None = None,
+    hover_data: dict[str, Any] | None = None,
+    height: int = 430,
+) -> Any:
+    """Build a satellite-backed EPSG:4326 choropleth map with gray missing-coverage trace and outlines."""
+    if gdf is None or gdf.empty:
+        return None
+    data = gdf.copy()
+    cents = centroids_4326(data)
+    data["_lat"] = cents.y.to_numpy()
+    data["_lon"] = cents.x.to_numpy()
+    key = location_key(data)
+    geojson = json.loads(data.to_json(default=str))
+    view = fit_map_view(data)
+    kwargs: dict[str, Any] = dict(
+        data_frame=data,
+        geojson=geojson,
+        locations=key,
+        featureidkey=f"properties.{key}",
+        hover_name=key,
+        hover_data=hover_data,
+        map_style="white-bg",
+        center=view["center"],
+        zoom=view["zoom"],
+        opacity=0.75,
+        height=height,
+        title=title,
+    )
+    if color_column and color_map:
+        fig = px.choropleth_map(color=color_column, color_discrete_map=color_map, **kwargs)
+    elif value:
+        fig = px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
+    else:
+        fig = px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
+
+    if value and value in data.columns and data[value].isna().any():
+        missing = data[data[value].isna()].copy()
+        m_geo = json.loads(missing.to_json(default=str))
+        fig.add_trace(
+            go.Choroplethmap(
+                geojson=m_geo,
+                locations=missing[key],
+                featureidkey=f"properties.{key}",
+                z=[0] * len(missing),
+                colorscale=[[0, "#9aa59c"], [1, "#9aa59c"]],
+                showscale=False,
+                marker_opacity=0.35,
+                marker_line_width=0,
+                name="No coverage",
+                hovertemplate="%{location}<br>No coverage<extra></extra>",
+            )
+        )
+
+    lons, lats = boundary_lines(data)
+    if lons:
+        fig.add_trace(
+            go.Scattermap(
+                lon=lons,
+                lat=lats,
+                mode="lines",
+                line=dict(color="#FFFFFF", width=1.5),
+                name="Field boundary",
+                hoverinfo="skip",
+                showlegend=False,
+            )
+        )
+    fig.update_layout(map_layers=satellite_layers())
+    return fig
+
+
+def point_map(
+    gdf: gpd.GeoDataFrame,
+    color: str,
+    title: str,
+    color_map: dict[str, str] | None = None,
+    color_scale: str | None = None,
+    hover_data: dict[str, Any] | None = None,
+    size_col: str | None = None,
+    height: int = 430,
+    boundary_gdf: gpd.GeoDataFrame | None = None,
+) -> Any:
+    """Build a satellite-backed EPSG:4326 point map with optional field boundaries."""
+    data = gdf.copy()
+    cents = centroids_4326(data)
+    data["_lat"] = cents.y.to_numpy()
+    data["_lon"] = cents.x.to_numpy()
+    key = location_key(data)
+    fit_gdf = boundary_gdf if boundary_gdf is not None and not boundary_gdf.empty else data
+    view = fit_map_view(fit_gdf)
+    kwargs: dict[str, Any] = dict(
+        data_frame=data,
+        lat="_lat",
+        lon="_lon",
+        color=color,
+        hover_name=key,
+        hover_data=hover_data,
+        map_style="white-bg",
+        center=view["center"],
+        zoom=min(view["zoom"], 15),
+        height=height,
+        size_max=26,
+        title=title,
+    )
+    if size_col:
+        kwargs["size"] = size_col
+    if color_map:
+        fig = px.scatter_map(color_discrete_map=color_map, **kwargs)
+    else:
+        fig = px.scatter_map(color_continuous_scale=color_scale or "YlGn", **kwargs)
+    if boundary_gdf is not None and not boundary_gdf.empty:
+        lons, lats = boundary_lines(boundary_gdf)
+        if lons:
+            fig.add_trace(
+                go.Scattermap(
+                    lon=lons,
+                    lat=lats,
+                    mode="lines",
+                    line=dict(color="#FFFFFF", width=1.5),
+                    name="Field boundary",
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+    fig.update_layout(map_layers=satellite_layers())
+    return fig
+
+
+def field_context_map(
+    field_gdf: gpd.GeoDataFrame,
+    overlay: dict[str, Any] | None,
+    title: str,
+) -> Any:
+    """Satellite basemap + optional EPSG:4326 raster overlay + field boundary outline."""
+    view = fit_map_view(field_gdf, pad=0.18)
+    lons, lats = boundary_lines(field_gdf)
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scattermap(
+            lon=lons,
+            lat=lats,
+            mode="lines",
+            line=dict(color="#FFFFFF", width=3),
+            name="Field boundary",
+            hoverinfo="skip",
+            showlegend=False,
+        )
+    )
+    layers = [*satellite_layers(), *([overlay] if overlay else [])]
+    fig.update_layout(
+        title=title,
+        map_style="white-bg",
+        map_center=view["center"],
+        map_zoom=view["zoom"],
+        map_layers=layers,
+    )
+    return fig

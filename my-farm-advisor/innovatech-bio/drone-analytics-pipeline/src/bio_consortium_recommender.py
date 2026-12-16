@@ -31,8 +31,8 @@ def recommend_consortium_for_zones(
 
     for _, row in out.iterrows():
         base_rate = float(row.get("rate_l_ha", 20.0))
-        vigor = row.get("vigor_idx", row.get("ndvi"))
-        twi = row.get("twi")
+        vigor = row.get("vigor_idx", row.get("ndvi", row.get("mean_ndvi")))
+        twi = row.get("twi", row.get("mean_twi"))
 
         missing_notes: list[str] = []
         if vigor is None or pd.isna(vigor):

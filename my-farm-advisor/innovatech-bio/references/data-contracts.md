@@ -244,3 +244,27 @@ the combined counts.
   boundary over imagery plus an explicit caption and a synthetic preview in the
   UTM raster preview expander.
 
+## 8. Unified Final Project join, polygon governance, and biological timing/consortia
+
+- **Final Project adapter (`core/final_project_adapter.py`):** Reads tracked
+  portable snapshots under `eda/grower-intelligence-dashboard/examples/output/<grower>/`
+  (`field_metrics.csv`, `weather_seasonal.csv`, `crop_history.csv`,
+  `ndvi_scenes.csv`, `ndvi_year_metrics.csv`, `kpi_summary.json`) read-only and
+  joins them on normalized `unit_id` inside `core/data_inspector.py` without
+  extrapolating `NaN` values.
+- **Polygon composition (`core/geometry_composer.py`):** Repairs geometries to
+  2D `Polygon`/`MultiPolygon`, computes areas and buffers per feature in each
+  feature's local UTM zone (`core/crs_governance.py`), returns `EPSG:4326`, and
+  tags features with `feature_id`, `geometry_kind` (`zone` | `refuge_zone` |
+  `alert_buffer`), `zone_role`, `is_estimated`, and `has_coverage`. Missing-metric
+  polygons render in a dedicated gray `No coverage` trace in `mh.polygon_map`.
+- **Bio-Spray Window (`bio-input-intelligence/src/bio_spray_window.py`):**
+  Scores application windows (`0–100`, `OPTIMAL` | `CAUTION` | `AVOID`) from
+  temperature (°C), relative humidity (%), precipitation (mm), wind (km/h), and
+  solar/UV exposure (`MJ/m²`).
+- **Bio-Consortium Recommender (`drone-analytics-pipeline/src/bio_consortium_recommender.py`):**
+  Assigns `consortium_profile` (`stress-resilience` | `root-protection` |
+  `nutrient-mobilizing` | `maintenance`), `priority` (`HIGH` | `MEDIUM` | `LOW`),
+  bounded `recommended_rate_l_ha`, and an explainable `rationale` (reading VRT
+  `mean_twi` / `vigor_idx` + field `cssi`), persisted into VRT `GPKG` and `CSV` exports.
+

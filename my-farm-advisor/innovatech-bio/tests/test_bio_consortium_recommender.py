@@ -43,6 +43,13 @@ class TestBioConsortiumRecommender(unittest.TestCase):
         self.assertIn("TWI unavailable", str(out.loc[0, "rationale"]))
         self.assertIn("CSSI unavailable", str(out.loc[0, "rationale"]))
 
+    def test_reads_vrt_mean_twi_column_and_persists_in_csv_export(self) -> None:
+        df = pd.DataFrame([{"zone_id": "Z1", "rate_l_ha": 25.0, "vigor_idx": 0.60, "mean_twi": 9.4}])
+        out = bcr.recommend_consortium_for_zones(df, cssi=74.0)
+        self.assertEqual(out.loc[0, "consortium_profile"], "root-protection")
+        self.assertNotIn("TWI unavailable", str(out.loc[0, "rationale"]))
+        self.assertNotIn("CSSI unavailable", str(out.loc[0, "rationale"]))
+
 
 if __name__ == "__main__":
     unittest.main()

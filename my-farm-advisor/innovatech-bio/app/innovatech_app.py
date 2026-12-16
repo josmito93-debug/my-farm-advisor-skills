@@ -214,151 +214,9 @@ def show_table(df: pd.DataFrame, height: int | None = None) -> None:
     st.dataframe(clean, **kwargs)
 
 
-def centroids_4326(gdf: gpd.GeoDataFrame) -> gpd.GeoSeries:
-    if gdf.empty:
-        return gpd.GeoSeries([], crs="EPSG:4326")
-    utm = gdf.estimate_utm_crs()
-    return gdf.to_crs(utm).centroid.to_crs("EPSG:4326")
-
-
-def _location_key(gdf: gpd.GeoDataFrame) -> str:
-    for key in ("zone_id", "paddock_id", "unit_id"):
-        if key in gdf.columns:
-            return key
-    raise KeyError("GeoDataFrame needs zone_id, paddock_id, or unit_id for mapping.")
-
-
-def polygon_map(
-    gdf: gpd.GeoDataFrame,
-    value: str | None,
-    title: str,
-    colorscale: str = "YlGn",
-    color_column: str | None = None,
-    color_map: dict[str, str] | None = None,
-    hover_data: dict[str, Any] | None = None,
-    height: int = 430,
-) -> Any:
-    if gdf.empty:
-        return None
-    data = gdf.copy()
-    cents = centroids_4326(data)
-    data["_lat"] = cents.y.to_numpy()
-    data["_lon"] = cents.x.to_numpy()
-    key = _location_key(data)
-    geojson = json.loads(data.to_json(default=str))
-    view = mh.fit_map_view(data)
-    kwargs: dict[str, Any] = dict(
-        data_frame=data,
-        geojson=geojson,
-        locations=key,
-        featureidkey=f"properties.{key}",
-        hover_name=key,
-        hover_data=hover_data,
-        map_style="white-bg",
-        center=view["center"],
-        zoom=view["zoom"],
-        opacity=0.75,
-        height=height,
-        title=title,
-    )
-    if color_column and color_map:
-        fig = px.choropleth_map(color=color_column, color_discrete_map=color_map, **kwargs)
-    elif value:
-        fig = px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
-    else:
-        fig = px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
-
-    # Render missing-coverage polygons in light gray so NaN fields remain distinct.
-    if value and value in data.columns and data[value].isna().any():
-        missing = data[data[value].isna()].copy()
-        m_geo = json.loads(missing.to_json(default=str))
-        fig.add_trace(
-            go.Choroplethmap(
-                geojson=m_geo,
-                locations=missing[key],
-                featureidkey=f"properties.{key}",
-                z=[0] * len(missing),
-                colorscale=[[0, "#9aa59c"], [1, "#9aa59c"]],
-                showscale=False,
-                marker_opacity=0.35,
-                marker_line_width=0,
-                name="No coverage",
-                hovertemplate="%{location}<br>No coverage<extra></extra>",
-            )
-        )
-
-    # Outline every polygon so fields with NaN metrics still appear on the map.
-    lons, lats = mh.boundary_lines(data)
-    if lons:
-        fig.add_trace(
-            go.Scattermap(
-                lon=lons,
-                lat=lats,
-                mode="lines",
-                line=dict(color="#FFFFFF", width=1.5),
-                name="Field boundary",
-                hoverinfo="skip",
-                showlegend=False,
-            )
-        )
-    fig.update_layout(map_layers=mh.satellite_layers())
-    return fig
-
-
-def point_map(
-    gdf: gpd.GeoDataFrame,
-    color: str,
-    title: str,
-    color_map: dict[str, str] | None = None,
-    color_scale: str | None = None,
-    hover_data: dict[str, Any] | None = None,
-    size_col: str | None = None,
-    height: int = 430,
-    boundary_gdf: gpd.GeoDataFrame | None = None,
-) -> Any:
-    data = gdf.copy()
-    cents = centroids_4326(data)
-    data["_lat"] = cents.y.to_numpy()
-    data["_lon"] = cents.x.to_numpy()
-    key = _location_key(data)
-    fit_gdf = boundary_gdf if boundary_gdf is not None and not boundary_gdf.empty else data
-    view = mh.fit_map_view(fit_gdf)
-    kwargs: dict[str, Any] = dict(
-        data_frame=data,
-        lat="_lat",
-        lon="_lon",
-        color=color,
-        hover_name=key,
-        hover_data=hover_data,
-        map_style="white-bg",
-        center=view["center"],
-        zoom=min(view["zoom"], 15),
-        height=height,
-        size_max=26,
-        title=title,
-    )
-    if size_col:
-        kwargs["size"] = size_col
-    if color_map:
-        fig = px.scatter_map(color_discrete_map=color_map, **kwargs)
-    else:
-        fig = px.scatter_map(color_continuous_scale=color_scale or "YlGn", **kwargs)
-    if boundary_gdf is not None and not boundary_gdf.empty:
-        lons, lats = mh.boundary_lines(boundary_gdf)
-        if lons:
-            fig.add_trace(
-                go.Scattermap(
-                    lon=lons,
-                    lat=lats,
-                    mode="lines",
-                    line=dict(color="#FFFFFF", width=1.5),
-                    name="Field boundary",
-                    hoverinfo="skip",
-                    showlegend=False,
-                )
-            )
-    fig.update_layout(map_layers=mh.satellite_layers())
-    return fig
+polygon_map = mh.polygon_map
+point_map = mh.point_map
+field_context_map = mh.field_context_map
 
 
 def ranked_bar(
@@ -412,6 +270,7 @@ def view_overview(
     lang: str = "en",
     runtime_bundle: Any | None = None,
     final_project: Any | None = None,
+    master: pd.DataFrame | None = None,
 ) -> None:
     coolest = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).iloc[0] if thermal is not None else None
     alerts = orchard.alerts_df
@@ -466,19 +325,20 @@ def view_overview(
     else:
         callout("warning", tr.t(lang, "callout_thermal_missing"), lang)
 
-    master = di_table.build_master_table(
-        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
-    )
+    if master is None:
+        master = di_table.build_master_table(
+            trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+        )
 
     section(tr.t(lang, "section_coolest"), tr.t(lang, "map_rank_caption"))
     metric_options = {
-        "thermal_comfort_score": ("Thermal Comfort (0–100)", "RdYlGn"),
-        "cssi": ("CSSI (0–100)", "RdYlGn"),
-        "soil_health_score": ("Soil Health Score (0–100)", "YlGn"),
-        "ndvi_season_mean": ("NDVI Season Mean", "Greens"),
-        "mean_gdd": ("Mean Seasonal GDD", "YlOrRd"),
-        "mean_precip": ("Mean Seasonal Precip (mm)", "Blues"),
-        "mean_heat_days": ("Mean Heat-Stress Days", "OrRd"),
+        "thermal_comfort_score": (tr.t(lang, "metric_opt_thermal"), "RdYlGn"),
+        "cssi": (tr.t(lang, "metric_opt_cssi"), "RdYlGn"),
+        "soil_health_score": (tr.t(lang, "metric_opt_soil_health"), "YlGn"),
+        "ndvi_season_mean": (tr.t(lang, "metric_opt_ndvi_mean"), "Greens"),
+        "mean_gdd": (tr.t(lang, "metric_opt_gdd"), "YlOrRd"),
+        "mean_precip": (tr.t(lang, "metric_opt_precip"), "Blues"),
+        "mean_heat_days": (tr.t(lang, "metric_opt_heat_days"), "OrRd"),
     }
     available_metrics = [k for k in metric_options if (thermal is not None and k in thermal.paddocks.columns) or k in master.columns]
     sel_metric = st.selectbox(
@@ -540,13 +400,16 @@ def view_overview(
         show_table(master)
     with st.expander(tr.t(lang, "expander_column_coverage")):
         show_table(di_table.compute_column_coverage(master))
-    with st.expander("Evidence Source Matrix (Survey vs. Proxy vs. Measured)"):
+    with st.expander(tr.t(lang, "expander_evidence_matrix")):
+        c_cls = tr.t(lang, "ev_col_class")
+        c_met = tr.t(lang, "ev_col_metrics")
+        c_use = tr.t(lang, "ev_col_use")
         evidence_df = pd.DataFrame(
             [
-                {"Evidence Class": "Public Survey (SSURGO)", "Metrics": "OM%, pH, CEC, AWC, Sand/Clay%, Soil Health Score", "Decision Use": "Baseline context only — not a current lab fertility test"},
-                {"Evidence Class": "Satellite Optical Proxy (>=95% cloud-free)", "Metrics": "NDVI, NDRE, NDMI, Canopy Vigor, Orchard Z-NDRE", "Decision Use": "Screening & scouting prioritization — not direct yield/disease proof"},
-                {"Evidence Class": "Modeled / Advisory Geometry", "Metrics": "TWI P95, THI Thermal Comfort, Refuge Outlines, Alert Buffers (50/100/150 m)", "Decision Use": "Advisory operational planning — verify on site"},
-                {"Evidence Class": "Trial / Lab / Machine Export", "Metrics": "Treated vs. Control Yield, NPK Offset, Net Margin, VRT GPKG/SHP/ISO-XML", "Decision Use": "Direct operational & economic evaluation"},
+                {c_cls: tr.t(lang, "ev_survey_class"), c_met: tr.t(lang, "ev_survey_metrics"), c_use: tr.t(lang, "ev_survey_use")},
+                {c_cls: tr.t(lang, "ev_proxy_class"), c_met: tr.t(lang, "ev_proxy_metrics"), c_use: tr.t(lang, "ev_proxy_use")},
+                {c_cls: tr.t(lang, "ev_model_class"), c_met: tr.t(lang, "ev_model_metrics"), c_use: tr.t(lang, "ev_model_use")},
+                {c_cls: tr.t(lang, "ev_measured_class"), c_met: tr.t(lang, "ev_measured_metrics"), c_use: tr.t(lang, "ev_measured_use")},
             ]
         )
         show_table(evidence_df)
@@ -625,7 +488,7 @@ def view_storylines(
         if fig_gdd is not None:
             chart(fig_gdd, height=360)
             if status_gdd == "partial":
-                st.caption("[PARTIAL] Daily weather unavailable; showing seasonal GDD totals.")
+                st.caption(tr.t(lang, "storylines_partial_gdd"))
     with w2:
         fig_p, _ = fp_charts.precip_year_figure(final_project.weather_seasonal, unit_id=selected_id)
         if fig_p is not None:
@@ -673,7 +536,7 @@ def view_storylines(
             chart(f_soil, height=340)
             if st_soil == "partial":
                 covered_n = int(fm["soil_health_score"].notna().sum())
-                st.caption(f"[PARTIAL] Soil Health Score shown for {covered_n}/{len(fm)} covered fields.")
+                st.caption(tr.t(lang, "storylines_partial_soil", covered=covered_n, total=len(fm)))
         else:
             st.info(tr.t(lang, "storylines_no_soil"))
     with so2:
@@ -708,6 +571,25 @@ def view_storylines(
                 chart(f_ny, height=360)
     else:
         st.info(tr.t(lang, "storylines_no_ndvi"))
+
+
+def _spray_weather_series(runtime_bundle: Any | None) -> tuple[pd.DataFrame, str]:
+    """Return a single-field / single-grower 7-day weather window without cross-state averaging."""
+    if runtime_bundle is not None and hasattr(runtime_bundle, "weather_daily") and not runtime_bundle.weather_daily.empty:
+        wd = runtime_bundle.weather_daily.copy()
+        wd["date"] = pd.to_datetime(wd["date"])
+        scope = getattr(runtime_bundle, "grower_slug", "runtime")
+        if "field_id" in wd.columns:
+            preferred = st.session_state.get("selected_unit_id")
+            fids = wd["field_id"].astype(str).unique().tolist()
+            target_fid = str(preferred) if preferred in fids else fids[0]
+            wd = wd[wd["field_id"].astype(str) == target_fid]
+            scope = target_fid
+        series = wd.sort_values("date").groupby("date", as_index=False).mean(numeric_only=True).tail(7)
+        return series, scope
+    if (FIXTURES / "pasture_heat_forecast_sample.csv").exists():
+        return pd.read_csv(FIXTURES / "pasture_heat_forecast_sample.csv").head(7), "sample_fixtures"
+    return pd.DataFrame(), ""
 
 
 def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en", runtime_bundle: Any | None = None) -> None:
@@ -827,29 +709,20 @@ def view_bioinput(bundle: Any, roi: Any, runtime: bool = False, lang: str = "en"
         )
         chart(fig_tc, height=320)
 
-    section(
-        "Ventana de bio-aplicación" if lang == "es" else "Bio-Spray Window",
-        "Evaluación de temperatura, humedad y lluvia para aplicación de bioinsumos (sin datos horarios de viento)."
-        if lang == "es"
-        else "Temperature, humidity, and rain screening for live bio-input application (hourly wind unavailable).",
-    )
-    weather_src = pd.DataFrame()
-    if runtime_bundle is not None and hasattr(runtime_bundle, "weather_daily") and not runtime_bundle.weather_daily.empty:
-        wd = runtime_bundle.weather_daily.copy()
-        wd["date"] = pd.to_datetime(wd["date"])
-        weather_src = wd.sort_values("date").groupby("date", as_index=False).mean(numeric_only=True).tail(7)
-    elif (FIXTURES / "pasture_heat_forecast_sample.csv").exists():
-        weather_src = pd.read_csv(FIXTURES / "pasture_heat_forecast_sample.csv").head(7)
+    section(tr.t(lang, "section_bio_spray"), tr.t(lang, "caption_bio_spray"))
+    weather_src, weather_scope = _spray_weather_series(runtime_bundle)
 
     if not weather_src.empty:
         spray_df = bsw.evaluate_spray_windows(weather_src, lang=lang)
         latest_sw = spray_df.iloc[-1]
         tone = "success" if latest_sw["status"] == "OPTIMAL" else ("warning" if latest_sw["status"] == "CAUTION" else "error")
         callout(tone, f"{latest_sw['date']} · {latest_sw['status']} ({latest_sw['score']}/100) — {latest_sw['reason']}", lang)
-        with st.expander("Ventanas recientes de bio-aplicación" if lang == "es" else "Recent bio-spray windows"):
+        if runtime_bundle is not None and weather_scope:
+            st.caption(tr.t(lang, "caption_spray_scope", scope=weather_scope))
+        with st.expander(tr.t(lang, "expander_recent_spray")):
             show_table(spray_df)
     else:
-        st.info("No weather series available for spray-window scoring.")
+        st.info(tr.t(lang, "info_no_spray_weather"))
 
     with st.expander(tr.t(lang, "expander_replicate_audit")):
         show_table(roi.replicate_economics)
@@ -1227,38 +1100,8 @@ def view_orchard(bundle: Any, lang: str = "en") -> None:
                 )
 
 
-def field_context_map(
-    field_gdf: gpd.GeoDataFrame,
-    overlay: dict[str, Any] | None,
-    title: str,
-) -> Any:
-    """Satellite basemap + optional 4326 raster overlay + field boundary outline."""
-    view = mh.fit_map_view(field_gdf, pad=0.18)
-    lons, lats = mh.boundary_lines(field_gdf)
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scattermap(
-            lon=lons,
-            lat=lats,
-            mode="lines",
-            line=dict(color="#FFFFFF", width=3),
-            name="Field boundary",
-            hoverinfo="skip",
-            showlegend=False,
-        )
-    )
-    layers = [*mh.satellite_layers(), *([overlay] if overlay else [])]
-    fig.update_layout(
-        title=title,
-        map_style="white-bg",
-        map_center=view["center"],
-        map_zoom=view["zoom"],
-        map_layers=layers,
-    )
-    return fig
-
-
-def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
+def view_drone(runtime_bundle: Any | None = None, lang: str = "en", final_project: Any | None = None) -> None:
+    field_id: str | None = None
     if runtime_bundle is not None:
         field_ids = sorted(runtime_bundle.fields["field_id"].tolist())
         field_id = st.selectbox(tr.t(lang, "label_field_for_vrt"), field_ids)
@@ -1302,9 +1145,23 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
     metrics = topo.metrics
 
     k = int(st.segmented_control(tr.t(lang, "label_zones_k"), options=[3, 4, 5], default=3) or 3)
-    prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=("csv",))
+    prescription = vp.build_vrt_prescription(stack, topo, k=k, export_formats=())
     zones = gc.compose_vrt_zones(prescription.zones_gdf, boundary_gdf=field_gdf)
-    zones = bcr.recommend_consortium_for_zones(zones)
+
+    field_cssi: float | None = None
+    field_heat = False
+    if final_project is not None and field_id is not None and hasattr(final_project, "field_metrics") and not final_project.field_metrics.empty:
+        fm = final_project.field_metrics
+        match = fm[fm["unit_id"].astype(str) == str(field_id)]
+        if not match.empty:
+            row_fp = match.iloc[0]
+            if "cssi" in row_fp and pd.notna(row_fp["cssi"]):
+                field_cssi = float(row_fp["cssi"])
+            if "mean_heat_days" in row_fp and pd.notna(row_fp["mean_heat_days"]):
+                field_heat = float(row_fp["mean_heat_days"]) >= 10.0
+
+    zones = bcr.recommend_consortium_for_zones(zones, cssi=field_cssi, heat_stress=field_heat)
+    prescription.zones_gdf = zones
     high_zone = zones.sort_values("rate_l_ha", ascending=False).iloc[0]
 
     ndvi_arr = np.asarray(stack.arrays.get("ndvi"), dtype=float)
@@ -1312,11 +1169,11 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
     if valid_vals.size > 0 and float(np.mean(valid_vals)) > 0:
         cv_pct = 100.0 * float(np.std(valid_vals)) / float(np.mean(valid_vals))
         if cv_pct < 15.0:
-            st.warning(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (< 15%) — uniform rate recommended; VRT may not pay.")
+            st.warning(tr.t(lang, "vrt_cv_low", cv=cv_pct))
         elif cv_pct <= 25.0:
-            st.info(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (15–25%) — VRT seeding & nitrogen likely pay.")
+            st.info(tr.t(lang, "vrt_cv_mid", cv=cv_pct))
         else:
-            st.success(f"VRT Variability Gate: Field NDVI CV is {cv_pct:.1f}% (> 25%) — high variability; all VRT applications likely pay.")
+            st.success(tr.t(lang, "vrt_cv_high", cv=cv_pct))
 
     metric_row(
         [
@@ -1461,8 +1318,8 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
             )
         )
 
-    with st.expander("Bio-Consortium Recommendations per Zone" if lang == "en" else "Recomendaciones de bio-consorcio por zona"):
-        rec_cols = [c for c in ("zone_id", "area_ha", "vigor_idx", "consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones.columns]
+    with st.expander(tr.t(lang, "expander_bio_consortium")):
+        rec_cols = [c for c in ("zone_id", "area_ha", "vigor_idx", "mean_twi", "consortium_profile", "priority", "recommended_rate_l_ha", "rationale") if c in zones.columns]
         show_table(zones[rec_cols])
 
     with st.expander(tr.t(lang, "expander_zone_audit")):
@@ -1471,7 +1328,7 @@ def view_drone(runtime_bundle: Any | None = None, lang: str = "en") -> None:
         show_table(pd.DataFrame([metrics]))
     with st.expander(tr.t(lang, "expander_download_vrt")):
         out_dir = Path(demo["workdir"]) / "exports"
-        exported = vp.build_vrt_prescription(stack, topo, k=k, output_dir=out_dir, export_formats=("gpkg", "shp", "isoxml", "csv")).export_paths
+        exported = vp.export_vrt_prescription(prescription, out_dir, formats=("gpkg", "shp", "isoxml", "csv"))
         c1, c2, c3, c4 = st.columns(4)
         c1.download_button(tr.t(lang, "download_geopackage"), exported["gpkg"].read_bytes(), "innovatech_bio_vrt.gpkg", "application/geopackage+sqlite3")
         shp_buffer = io.BytesIO()
@@ -1512,6 +1369,7 @@ def view_report(
     lang: str = "en",
     runtime_bundle: Any | None = None,
     final_project: Any | None = None,
+    master: pd.DataFrame | None = None,
 ) -> None:
     alerts = orchard.alerts_df
     critical = int((alerts["severity"] == "CRITICAL").sum()) if not alerts.empty else 0
@@ -1543,10 +1401,20 @@ def view_report(
             },
         ]
     )
-    report = build_suite_report(trial, roi, pasture, orchard, thermal, lang=lang)
-    master = di_table.build_master_table(
-        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+    weather_src, _ = _spray_weather_series(runtime_bundle)
+    latest_spray = None
+    if not weather_src.empty:
+        spray_df = bsw.evaluate_spray_windows(weather_src, lang=lang)
+        if not spray_df.empty:
+            latest_spray = spray_df.iloc[-1].to_dict()
+
+    report = di_table.build_suite_report(
+        trial, roi, pasture, orchard, thermal, lang=lang, final_project=final_project, latest_spray=latest_spray
     )
+    if master is None:
+        master = di_table.build_master_table(
+            trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+        )
     c1, c2, c3, c4 = st.columns(4)
     c1.download_button(tr.t(lang, "download_grower_report"), report.encode(), "innovatech_bio_suite_report.md", "text/markdown")
     c2.download_button(tr.t(lang, "download_master_csv"), master.to_csv(index=False).encode(), "master_intelligence_summary.csv", "text/csv", key="report_master_csv")
@@ -1569,98 +1437,7 @@ def view_report(
     st.markdown(report)
 
 
-# ---------------------------------------------------------------------------
-# Suite report
-# ---------------------------------------------------------------------------
-def build_suite_report(
-    trial_bundle: Any,
-    roi: Any,
-    pasture: Any,
-    orchard: Any,
-    thermal: Any | None = None,
-    lang: str = "en",
-) -> str:
-    lines = [
-        tr.t(lang, "report_title"),
-        "",
-        tr.t(lang, "report_coverage"),
-        f"- {tr.localized_badge(trial_bundle.coverage_badge, lang)}",
-        f"- {tr.localized_badge(pasture.coverage_badge, lang)}",
-        f"- {tr.localized_badge(orchard.coverage_badge, lang)}",
-        "",
-        tr.t(lang, "report_pillar1"),
-        tr.t(lang, "report_product", name=roi.product_name),
-        tr.t(lang, "report_matched_replicates", matched=roi.matched_replicates, total=roi.total_zones),
-        tr.t(lang, "report_npk_offset", pct=roi.synthetic_npk_offset_pct, kg=roi.synthetic_npk_offset_kg_ha),
-        tr.t(lang, "report_fertilizer_savings", value=roi.fertilizer_cost_savings_usd_ha),
-        tr.t(lang, "report_yield_lift", value=roi.mean_yield_delta_pct),
-        tr.t(lang, "report_net_margin_delta", value=roi.net_margin_delta_usd_ha),
-        tr.t(lang, "report_bio_roi", value=roi.bio_input_roi_pct),
-        tr.t(lang, "report_stress_resilience", value=roi.stress_resilience_rating),
-        "",
-        tr.t(lang, "report_pillar2"),
-    ]
-    summary = pasture.paddocks_summary
-    if not summary.empty:
-        for _, row in summary.iterrows():
-            lines.append(
-                tr.t(
-                    lang,
-                    "report_paddock_line",
-                    paddock=row["paddock_id"],
-                    treatment=row["treatment"],
-                    species=row["forage_species"],
-                    dm=row["total_dm_kg_ha"],
-                    ugg=row["carrying_capacity_ugg_ha"],
-                    status=row["rotation_status"],
-                )
-            )
-    if thermal is not None:
-        lines.extend(
-            [
-                "",
-                tr.t(lang, "report_thermal_heading"),
-                f"- {thermal.banner_text}",
-                tr.t(lang, "report_shade_chm", value=tr.localized_badge(thermal.badges["shade_chm"], lang)),
-                tr.t(lang, "report_lst", value=tr.localized_badge(thermal.badges["lst"], lang)),
-            ]
-        )
-        if thermal.heat_wave and not thermal.refuges.empty:
-            refuges = ", ".join(
-                f"{row['paddock_id']} ({row['thermal_comfort_score']:.1f}, {row['cooling_advantage_c']:+.2f} °C)"
-                for _, row in thermal.refuges.iterrows()
-            )
-            lines.append(tr.t(lang, "report_heat_refuge", value=refuges))
-        else:
-            lines.append(tr.t(lang, "report_no_heatwave"))
-    lines.extend(["", tr.t(lang, "report_pillar3")])
-    alerts = orchard.alerts_df
-    if alerts.empty:
-        lines.append(tr.t(lang, "report_no_alerts"))
-    else:
-        for _, row in alerts.iterrows():
-            lines.append(
-                tr.t(
-                    lang,
-                    "report_alert_line",
-                    severity=row["severity"],
-                    unit=row["unit_id"],
-                    trigger=row["primary_trigger"],
-                    intervention=row["recommended_intervention"],
-                )
-            )
-    lines.extend(
-        [
-            "",
-            tr.t(lang, "report_caveats"),
-            tr.t(lang, "report_caveat_cloud"),
-            tr.t(lang, "report_caveat_partial"),
-            tr.t(lang, "report_caveat_models"),
-            tr.t(lang, "report_caveat_drone"),
-            "",
-        ]
-    )
-    return "\n".join(lines)
+build_suite_report = di_table.build_suite_report
 
 
 # ---------------------------------------------------------------------------
@@ -1759,6 +1536,10 @@ else:
         quality.append(tr.t(lang, "quality_lst", c=thermal.badges["lst"].covered_units, t=thermal.badges["lst"].total_units))
     st.caption(tr.t(lang, "fixtures_prefix") + " · ".join(quality) + " · " + tr.t(lang, "quality_basemap"))
 
+shared_master = di_table.build_master_table(
+    trial_bundle, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project_bundle
+)
+
 tabs = st.tabs(
     [
         tr.t(lang, "tab_overview"),
@@ -1774,7 +1555,7 @@ tabs = st.tabs(
 with tabs[0]:
     view_overview(
         trial_bundle, roi, pasture, thermal, orchard,
-        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle,
+        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle, master=shared_master,
     )
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_overview_note"))
@@ -1787,11 +1568,11 @@ with tabs[3]:
 with tabs[4]:
     view_orchard(orchard, lang=lang)
 with tabs[5]:
-    view_drone(runtime_bundle, lang=lang)
+    view_drone(runtime_bundle, lang=lang, final_project=final_project_bundle)
 with tabs[6]:
     view_report(
         trial_bundle, roi, pasture, orchard, thermal,
-        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle,
+        lang=lang, runtime_bundle=runtime_bundle, final_project=final_project_bundle, master=shared_master,
     )
     if runtime_bundle is not None:
         st.caption(tr.t(lang, "runtime_report_note"))

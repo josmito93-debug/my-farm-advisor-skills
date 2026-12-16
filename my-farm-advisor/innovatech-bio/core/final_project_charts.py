@@ -64,7 +64,7 @@ def gdd_cumulative_figure(
     df["date"] = pd.to_datetime(df["date"])
     df["year"] = df["date"].dt.year
     df["month"] = df["date"].dt.month
-    df["doy"] = df["date"].dt.dayofyear
+    df["doy"] = df["date"].dt.day_of_year
     df = df[df["month"].between(season_months[0], season_months[1])]
     if df.empty:
         return None, "no_data"

@@ -28,8 +28,18 @@ filenames when available.
   temporary synthetic drone GeoTIFFs.
 - [`core/runtime_adapter.py`](core/runtime_adapter.py) — read-only real grower
   data adapter for boundaries, NDVI, weather, soil, and DEM.
+- [`core/final_project_adapter.py`](core/final_project_adapter.py) &
+  [`core/final_project_charts.py`](core/final_project_charts.py) — read-only
+  Final Project (`grower-intelligence-dashboard`) snapshot loader and
+  coverage-honest season storyline figure builders.
+- [`core/geometry_composer.py`](core/geometry_composer.py) — per-feature UTM
+  polygon validation, clipping, scouting buffers, and `geometry_kind` /
+  `has_coverage` tagging.
+- [`core/data_inspector.py`](core/data_inspector.py) — unified master field
+  table, column-coverage audit, GeoJSON/JSON exports, and bilingual Markdown
+  executive report.
 - [`core/map_helpers.py`](core/map_helpers.py) — auto-fit map framing, Esri
-  World Imagery tiles, and `EPSG:4326` raster overlays.
+  World Imagery tiles, `EPSG:4326` raster overlays, and Plotly map builders.
 - [`core/i18n.py`](core/i18n.py) — English / Spanish UI string catalog and
   localized coverage-badge formatting.
 
@@ -63,8 +73,10 @@ PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
 ```
 
 Open `http://localhost:8501` locally, or forward port `8501` from the Coder
-dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Bio-Input ROI**,
-**Pasture & Livestock**, **Orchard Alerts**, **Drone & VRT**, **Suite Report**.
+dashboard / VS Code **Ports** panel. Tabs: **Overview**, **Season Storylines**,
+**Bio-Input ROI** (with **Bio-Spray Window**), **Pasture & Livestock**,
+**Orchard Alerts**, **Drone & VRT** (with `CV%` Variability Gate and
+**Bio-Consortium Recommender**), and **Suite Report**.
 
 The header toggle switches between **Sample Fixtures** and **Runtime Data**
 (a folder with the same filenames); a compact coverage/quality caption sits

@@ -464,23 +464,58 @@ def view_overview(
     else:
         callout("warning", tr.t(lang, "callout_thermal_missing"), lang)
 
+    master = di_table.build_master_table(
+        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
+    )
+
     section(tr.t(lang, "section_coolest"), tr.t(lang, "map_rank_caption"))
+    metric_options = {
+        "thermal_comfort_score": ("Thermal Comfort (0–100)", "RdYlGn"),
+        "cssi": ("CSSI (0–100)", "RdYlGn"),
+        "soil_health_score": ("Soil Health Score (0–100)", "YlGn"),
+        "ndvi_season_mean": ("NDVI Season Mean", "Greens"),
+        "mean_gdd": ("Mean Seasonal GDD", "YlOrRd"),
+        "mean_precip": ("Mean Seasonal Precip (mm)", "Blues"),
+        "mean_heat_days": ("Mean Heat-Stress Days", "OrRd"),
+    }
+    available_metrics = [k for k in metric_options if (thermal is not None and k in thermal.paddocks.columns) or k in master.columns]
+    sel_metric = st.selectbox(
+        tr.t(lang, "overview_map_metric"),
+        available_metrics,
+        format_func=lambda k: metric_options[k][0],
+        key="overview_map_metric_select",
+    )
+    sel_label, sel_scale = metric_options[sel_metric]
+
     map_col, rank_col = st.columns([0.65, 0.35])
     with map_col:
         if thermal is not None:
+            map_gdf = thermal.paddocks.copy()
+            if sel_metric not in map_gdf.columns and sel_metric in master.columns:
+                map_gdf = map_gdf.merge(
+                    master[["unit_id", sel_metric]].rename(columns={"unit_id": "paddock_id"}),
+                    on="paddock_id",
+                    how="left",
+                )
             fig = polygon_map(
-                thermal.paddocks,
-                "thermal_comfort_score",
-                tr.t(lang, "map_title_thermal"),
-                colorscale="RdYlGn",
-                hover_data=hover_spec(thermal.paddocks, {"thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"}),
+                map_gdf,
+                sel_metric,
+                sel_label,
+                colorscale=sel_scale,
+                hover_data=hover_spec(map_gdf, {sel_metric: ":.2f", "thermal_comfort_score": ":.1f", "shade_pct": ":.0f", "latest_ndmi": ":.2f"}),
             )
             if fig is not None:
-                chart(fig)
+                fig.update_layout(height=420, margin=dict(l=10, r=10, t=50, b=10))
+                event = st.plotly_chart(fig, use_container_width=True, on_select="rerun", key="overview_map_interactive")
+                pts = getattr(getattr(event, "selection", None), "points", None) or []
+                if pts and isinstance(pts[0], dict) and pts[0].get("location"):
+                    st.session_state["selected_unit_id"] = str(pts[0]["location"])
     with rank_col:
         if thermal is not None:
-            top = thermal.paddocks.sort_values("thermal_comfort_score", ascending=False).head(5)
-            chart(ranked_bar(top, "paddock_id", "thermal_comfort_score", tr.t(lang, "chart_top_coolest"), suffix="/100", colorscale="RdYlGn"))
+            rank_df = map_gdf if sel_metric in map_gdf.columns else thermal.paddocks
+            top = rank_df.dropna(subset=[sel_metric]).sort_values(sel_metric, ascending=False).head(5)
+            if not top.empty:
+                chart(ranked_bar(top, "paddock_id", sel_metric, sel_label, colorscale=sel_scale))
 
     with st.expander(tr.t(lang, "expander_coverage_audit")):
         coverage = pd.DataFrame(
@@ -499,9 +534,6 @@ def view_overview(
         show_table(coverage)
         st.caption(tr.t(lang, "coverage_note"))
 
-    master = di_table.build_master_table(
-        trial, roi, pasture, thermal, orchard, runtime_bundle=runtime_bundle, final_project=final_project
-    )
     with st.expander(tr.t(lang, "expander_master_table")):
         show_table(master)
     with st.expander(tr.t(lang, "expander_column_coverage")):
@@ -560,6 +592,9 @@ def view_storylines(
     ndvi_fields = fm[fm["ndvi_available"].fillna(False)] if "ndvi_available" in fm.columns else fm
     default_id = str(ndvi_fields["unit_id"].iloc[0]) if not ndvi_fields.empty else str(fm["unit_id"].iloc[0])
     field_ids = fm["unit_id"].astype(str).tolist()
+    clicked_id = st.session_state.get("selected_unit_id")
+    if clicked_id in field_ids:
+        default_id = str(clicked_id)
     selected_id = st.selectbox(
         tr.t(lang, "storylines_field_select"),
         field_ids,

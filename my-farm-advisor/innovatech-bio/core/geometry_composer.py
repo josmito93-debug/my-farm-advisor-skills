@@ -14,7 +14,10 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from shapely import force_2d
+from shapely.geometry import MultiPolygon, Polygon
 from shapely.validation import make_valid
+
+from core import crs_governance as crs_gov
 
 SQM_PER_HA = 10_000.0
 
@@ -26,8 +29,24 @@ ALERT_BUFFER_METERS: dict[str, float] = {
 }
 
 
+def _only_polygons(geom: Any) -> Any:
+    if geom is None or geom.is_empty:
+        return None
+    g = force_2d(make_valid(geom))
+    if isinstance(g, (Polygon, MultiPolygon)):
+        return g
+    if hasattr(g, "geoms"):
+        polys = [p for p in g.geoms if isinstance(p, (Polygon, MultiPolygon)) and not p.is_empty]
+        if not polys:
+            return None
+        return polys[0] if len(polys) == 1 else MultiPolygon(
+            [p for item in polys for p in (item.geoms if isinstance(item, MultiPolygon) else [item])]
+        )
+    return None
+
+
 def validate_polygons(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
-    """Repair invalid geometries, drop empties, force 2D, and ensure EPSG:4326."""
+    """Repair invalid geometries, drop non-polygon/empty parts, force 2D, and ensure EPSG:4326."""
     if gdf is None or gdf.empty:
         return gpd.GeoDataFrame(columns=["geometry"], geometry="geometry", crs="EPSG:4326")
     out = gdf.copy()
@@ -35,18 +54,23 @@ def validate_polygons(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         out = out.set_crs("EPSG:4326")
     elif str(out.crs).upper() != "EPSG:4326":
         out = out.to_crs("EPSG:4326")
-    out["geometry"] = out.geometry.apply(
-        lambda g: force_2d(make_valid(g)) if g is not None and not g.is_empty else None
-    )
+    out["geometry"] = out.geometry.apply(_only_polygons)
     out = out[out.geometry.notna() & ~out.geometry.is_empty].copy()
     return gpd.GeoDataFrame(out, geometry="geometry", crs="EPSG:4326").reset_index(drop=True)
 
 
 def _utm_area_ha(gdf: gpd.GeoDataFrame) -> pd.Series:
+    """Compute area_ha per feature using each feature's own local UTM zone."""
     if gdf.empty:
         return pd.Series(dtype=float)
-    utm = gdf.estimate_utm_crs()
-    return (gdf.to_crs(utm).geometry.area / SQM_PER_HA).round(3)
+    areas = pd.Series(index=gdf.index, dtype=float)
+    cents = gdf.geometry.centroid
+    epsgs = [crs_gov.utm_epsg_for(float(c.x), float(c.y)) for c in cents]
+    work = gdf.copy()
+    work["_utm_epsg"] = epsgs
+    for epsg, grp in work.groupby("_utm_epsg"):
+        areas.loc[grp.index] = (grp.to_crs(epsg=int(epsg)).geometry.area / SQM_PER_HA).round(3)
+    return areas
 
 
 def compose_fields(
@@ -60,11 +84,14 @@ def compose_fields(
     if out.empty:
         return out
     out["geometry_kind"] = "zone"
+    out["zone_role"] = source_layer
+    out["is_estimated"] = False
     if metric_col and metric_col in out.columns:
         out["has_coverage"] = out[metric_col].notna().astype(bool)
     else:
         out["has_coverage"] = True
     out["source_layer"] = source_layer
+    out["feature_id"] = [f"{source_layer}:{i}" for i in range(len(out))]
     if grower_slug and "grower_slug" not in out.columns:
         out["grower_slug"] = grower_slug
     if "area_ha" not in out.columns:
@@ -87,7 +114,10 @@ def compose_paddocks(
     if ref_gdf.empty:
         return base
     ref_gdf["geometry_kind"] = "refuge_zone"
+    ref_gdf["zone_role"] = "thermal_refuge"
+    ref_gdf["is_estimated"] = True
     ref_gdf["source_layer"] = "thermal_refuges"
+    ref_gdf["feature_id"] = [f"thermal_refuges:{i}" for i in range(len(ref_gdf))]
     return gpd.GeoDataFrame(pd.concat([base, ref_gdf], ignore_index=True), geometry="geometry", crs="EPSG:4326")
 
 
@@ -104,22 +134,37 @@ def compose_alert_buffers(
         geometry=gpd.points_from_xy(alerts_df["lon"], alerts_df["lat"]),
         crs="EPSG:4326",
     )
-    utm = pts.estimate_utm_crs()
-    pts_utm = pts.to_crs(utm)
-    radii = pts_utm["severity"].map(lambda s: ALERT_BUFFER_METERS.get(str(s).upper(), 100.0))
-    pts_utm["geometry"] = [geom.buffer(float(r)) for geom, r in zip(pts_utm.geometry, radii)]
+    b_valid = validate_polygons(boundary_gdf) if boundary_gdf is not None and not boundary_gdf.empty else None
+    b_id_col = "unit_id" if b_valid is not None and "unit_id" in b_valid.columns else None
 
-    if boundary_gdf is not None and not boundary_gdf.empty:
-        b_valid = validate_polygons(boundary_gdf).to_crs(utm)
-        union_geom = b_valid.geometry.union_all()
-        pts_utm["geometry"] = pts_utm.geometry.intersection(union_geom)
+    buffered_geoms: list[Any] = []
+    for _, row in pts.iterrows():
+        pt = row.geometry
+        epsg = crs_gov.utm_epsg_for(float(pt.x), float(pt.y))
+        radius = float(ALERT_BUFFER_METERS.get(str(row.get("severity", "WATCH")).upper(), 100.0))
+        pt_utm = gpd.GeoSeries([pt], crs="EPSG:4326").to_crs(epsg=epsg).iloc[0]
+        buf_utm = pt_utm.buffer(radius)
+        if b_valid is not None and not b_valid.empty:
+            if b_id_col and "unit_id" in row and pd.notna(row["unit_id"]):
+                match = b_valid[b_valid[b_id_col].astype(str) == str(row["unit_id"])]
+                target = match if not match.empty else b_valid
+            else:
+                target = b_valid
+            target_utm = target.to_crs(epsg=epsg).geometry.union_all()
+            buf_utm = buf_utm.intersection(target_utm)
+        buf_4326 = gpd.GeoSeries([buf_utm], crs=f"EPSG:{epsg}").to_crs("EPSG:4326").iloc[0]
+        buffered_geoms.append(buf_4326)
 
-    out = validate_polygons(pts_utm.to_crs("EPSG:4326"))
+    pts["geometry"] = buffered_geoms
+    out = validate_polygons(pts)
     if out.empty:
         return out
     out["geometry_kind"] = "alert_buffer"
+    out["zone_role"] = "scouting_buffer"
+    out["is_estimated"] = True
     out["has_coverage"] = True
     out["source_layer"] = "orchard_alert_buffers"
+    out["feature_id"] = [f"orchard_alert_buffers:{i}" for i in range(len(out))]
     if grower_slug and "grower_slug" not in out.columns:
         out["grower_slug"] = grower_slug
     out["buffer_radius_m"] = out["severity"].map(lambda s: ALERT_BUFFER_METERS.get(str(s).upper(), 100.0))
@@ -146,8 +191,11 @@ def compose_vrt_zones(
     if out.empty:
         return out
     out["geometry_kind"] = "zone"
+    out["zone_role"] = "vrt_prescription"
+    out["is_estimated"] = False
     out["has_coverage"] = True
     out["source_layer"] = "drone_vrt_zones"
+    out["feature_id"] = [f"drone_vrt_zones:{i}" for i in range(len(out))]
     if grower_slug and "grower_slug" not in out.columns:
         out["grower_slug"] = grower_slug
     out["area_ha"] = _utm_area_ha(out)

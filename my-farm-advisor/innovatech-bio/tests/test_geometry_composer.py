@@ -45,6 +45,21 @@ class TestGeometryComposer(unittest.TestCase):
         self.assertEqual(float(buf.iloc[0]["buffer_radius_m"]), 50.0)
         raw = json.loads(gc.to_geojson_bytes(buf).decode("utf-8"))
         self.assertEqual(len(raw["features"]), 1)
+        self.assertTrue(bool(buf.iloc[0]["is_estimated"]))
+        self.assertEqual(len(buf["feature_id"].unique()), 1)
+
+    def test_per_feature_utm_area_across_states(self) -> None:
+        il = Polygon([(-87.85, 40.76), (-87.84, 40.76), (-87.84, 40.77), (-87.85, 40.77)])
+        ne = Polygon([(-97.60, 40.86), (-97.59, 40.86), (-97.59, 40.87), (-97.60, 40.87)])
+        multi_state = gpd.GeoDataFrame(
+            {"unit_id": ["IL-1", "NE-1"]},
+            geometry=[il, ne],
+            crs="EPSG:4326",
+        )
+        out = gc.compose_fields(multi_state, source_layer="multi_state")
+        self.assertEqual(len(out["feature_id"].unique()), 2)
+        self.assertFalse(bool(out["is_estimated"].any()))
+        self.assertTrue((out["area_ha"] > 50.0).all())
 
 
 if __name__ == "__main__":

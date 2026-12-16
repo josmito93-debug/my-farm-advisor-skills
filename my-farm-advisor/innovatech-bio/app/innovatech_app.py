@@ -265,6 +265,26 @@ def polygon_map(
         fig = px.choropleth_map(color=value, color_continuous_scale=colorscale, **kwargs)
     else:
         fig = px.choropleth_map(color_discrete_sequence=["#2E7D32"], **kwargs)
+
+    # Render missing-coverage polygons in light gray so NaN fields remain distinct.
+    if value and value in data.columns and data[value].isna().any():
+        missing = data[data[value].isna()].copy()
+        m_geo = json.loads(missing.to_json(default=str))
+        fig.add_trace(
+            go.Choroplethmap(
+                geojson=m_geo,
+                locations=missing[key],
+                featureidkey=f"properties.{key}",
+                z=[0] * len(missing),
+                colorscale=[[0, "#9aa59c"], [1, "#9aa59c"]],
+                showscale=False,
+                marker_opacity=0.35,
+                marker_line_width=0,
+                name="No coverage",
+                hovertemplate="%{location}<br>No coverage<extra></extra>",
+            )
+        )
+
     # Outline every polygon so fields with NaN metrics still appear on the map.
     lons, lats = mh.boundary_lines(data)
     if lons:
@@ -856,14 +876,35 @@ def view_pasture(pasture: Any, thermal: Any | None, lang: str = "en") -> None:
     with map_col:
         gdf = thermal.paddocks if thermal is not None else pasture.paddocks_gdf
         if value_col in gdf.columns:
-            fig = polygon_map(
+            composed_paddocks = gc.compose_paddocks(
                 gdf,
+                refuges_df=thermal.refuges if thermal is not None else None,
+                metric_col=value_col,
+            )
+            zones_only = composed_paddocks[composed_paddocks["geometry_kind"] == "zone"]
+            refuges_only = composed_paddocks[composed_paddocks["geometry_kind"] == "refuge_zone"]
+            fig = polygon_map(
+                zones_only,
                 value_col,
                 label,
                 colorscale=scale,
-                hover_data=hover_spec(gdf, {value_col: ":.2f", "rotation_status": True, "treatment": True}),
+                hover_data=hover_spec(zones_only, {value_col: ":.2f", "rotation_status": True, "treatment": True}),
             )
             if fig is not None:
+                if not refuges_only.empty:
+                    lons_r, lats_r = mh.boundary_lines(refuges_only)
+                    if lons_r:
+                        fig.add_trace(
+                            go.Scattermap(
+                                lon=lons_r,
+                                lat=lats_r,
+                                mode="lines",
+                                line=dict(color="#FF9800", width=2.5),
+                                name="Thermal refuge (advisory)",
+                                hoverinfo="skip",
+                                showlegend=False,
+                            )
+                        )
                 chart(fig)
         else:
             st.info(tr.t(lang, "info_no_layer", label=label))

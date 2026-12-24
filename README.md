@@ -530,6 +530,181 @@ geneticist — gets both without us choosing their agent harness for them.
 | Prediction | Genomic prediction, BLUP, Bayesian GP, elastic net, cross-validation |
 | Reporting | Ideograms, analysis reports, real-dataset packaging |
 
+## Assignment 3: Field-Season Weather & NDVI Storylines
+
+[`my-farm-advisor/eda/field-season-storylines/`](my-farm-advisor/eda/field-season-storylines/GUIDE.md)
+is a reusable single-field, single-season storyline workflow. One run produces a
+four-panel aligned dashboard (Sentinel NDVI, daily precipitation, Tmax/Tmin,
+cumulative GDD) with deterministic event annotations, plus a cross-year contact
+sheet and machine-readable event and summary tables.
+
+**Prototype field.** `il-grower` / `il-grower-illinois` / `osm-1499317763`
+(259.4 acres, Iroquois County, Illinois). Years covered: 2021–2025, with 2023
+(Corn) as the prototype season. CDL crop-year labels: 2021 Corn, 2022 Soybeans,
+2023 Corn, and 2024–2025 Unclassified (no CDL after 2023).
+
+**Approved inputs (read-only, from `data-pipeline`).**
+
+- `satellite/sentinel/<year>/sentinel_<YYYYMMDD>/sentinel_<YYYYMMDD>_ndvi.tif`
+- `weather/daily_weather.csv`
+- `derived/tables/<farm>_<year>_cdl.csv`
+
+**Weather metrics and event rules.** Daily precipitation; Tmax/Tmin with heat
+stress (≥ 32 °C), extreme heat (≥ 35 °C), frost (≤ 0 °C), and cool snaps (≥ 3
+nights ≤ 5 °C); cumulative GDD base 10 °C with Tmax capped at 30 °C; rapid NDVI
+green-up (Δ ≥ +0.15 within 45 days) and NDVI dips (Δ ≤ −0.10 before DOY 280,
+ending NDVI ≥ 0.30); heavy rain ≥ 25 mm/day, wet spells (≥ 3 days ≥ 1 mm), and
+dry spells (≥ 14 days < 1 mm, growing season only). Every threshold is a CLI
+flag and is documented in
+[`references/event-rules.md`](my-farm-advisor/eda/field-season-storylines/references/event-rules.md).
+
+**Committed outputs** under
+[`my-farm-advisor/eda/field-season-storylines/examples/output/`](my-farm-advisor/eda/field-season-storylines/examples/output/):
+
+| Output | File |
+| --- | --- |
+| 2023 prototype dashboard | [`field_season_il-grower_osm-1499317763_2023.png`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2023.png) |
+| Other season dashboards | [`2021`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2021.png) · [`2022`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2022.png) · [`2024`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2024.png) · [`2025`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2025.png) |
+| Cross-year contact sheet | [`field_season_contact_sheet_il-grower_osm-1499317763_2021-2025.png`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_contact_sheet_il-grower_osm-1499317763_2021-2025.png) |
+| Event table | [`field_season_il-grower_osm-1499317763_events.csv`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_events.csv) |
+| Season summary | [`summary.csv`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_summary.csv) · [`summary.json`](my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_summary.json) |
+
+**Rerun.**
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+SCRIPT="my-farm-advisor/eda/field-season-storylines/src/generate_field_season_storylines.py"
+
+# Prototype season
+"${PY}" "${SCRIPT}" --grower-slug il-grower --farm-slug il-grower-illinois \
+  --field-slug osm-1499317763 --years 2023 --overwrite
+
+# All available years + contact sheet
+"${PY}" "${SCRIPT}" --grower-slug il-grower --farm-slug il-grower-illinois \
+  --field-slug osm-1499317763 --all-years --contact-sheet --overwrite
+```
+
+**Known limitations.**
+
+- CDL covers 2019–2023. 2024–2025 have NDVI and weather but no crop table, so
+  they are labeled "Unclassified / CDL not available" rather than inferred.
+- Cloud-masked scenes are irregular. A scene with less than 35% of the
+  best-covered scene's valid pixels (for example 2021-08-08 at about 5%) is
+  drawn as an open marker and excluded from trend, peak, and NDVI event
+  detection.
+- Weather is gridded NASA POWER reanalysis, not an on-farm sensor.
+- Event rules are heuristic screening aids, not calibrated agronomic diagnoses.
+
+## Final Project: Row Crop Intelligence Data Dashboard
+
+[`my-farm-advisor/eda/grower-intelligence-dashboard/`](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
+is a reusable grower-level workflow and Streamlit + Plotly dashboard. It reads
+every field of a selected grower from the runtime pipeline, computes
+coverage-aware metrics, and serves six tabs: Overview, Field Map, Crop System,
+Weather & Climate, Soil & Canopy, and Interpretation.
+
+![Row Crop Intelligence Dashboard preview](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/dashboard_preview_il-grower.png)
+
+**What it includes.**
+
+- Eight KPI cards covering acres, crop mix, GDD, precipitation, heat stress,
+  CSSI, continuous corn, and soil/NDVI coverage.
+- Exploratory views for crop composition, rotation, field size, soil, and
+  canopy.
+- A Plotly choropleth over **real field boundaries**, colored by area, corn
+  share, CSSI, climate, soil, or NDVI.
+- Climate views for GDD accumulation, seasonal precipitation, heat-stress days,
+  heavy rain, and dry spells.
+- A transparent **Cropping System Sustainability Index (CSSI)** for every
+  row-crop field, plus coverage-aware Soil Health and NDVI canopy diagnostics.
+- Deterministic written findings and actions, downloadable as Markdown.
+
+**Growers and coverage.**
+
+| Grower | Farm | State / county | Fields | Acres | Soil | NDVI |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `il-grower` | Prairie Ridge Farm | IL / Iroquois | 10 | 1,488.0 | 3/10 | 3/10 |
+| `ia-grower` | Hawkeye Valley Farm | IA / Kossuth | 10 | 1,474.8 | 3/10 | 3/10 |
+| `ne-grower` | Platte Valley Farm | NE / York | 10 | 1,060.0 | 0/10 | 0/10 |
+
+**Runtime dataset locations (read-only).**
+
+```text
+${DATA_PIPELINE_DATA_ROOT}/data-pipeline/growers/<grower>/farms/<farm>/
+├── boundary/field_boundaries.geojson
+├── derived/tables/<farm>_weather_2021_2025.csv
+├── derived/tables/<farm>_cdl_2019_2023_full_composition.csv
+├── derived/tables/<farm>_crop_rotation.csv
+├── derived/tables/<farm>_ssurgo_summary.csv          # partial coverage
+└── fields/<field>/satellite/sentinel/<year>/sentinel_<YYYYMMDD>/sentinel_<YYYYMMDD>_ndvi.tif
+```
+
+Shared geoadmin context lives under
+`${DATA_PIPELINE_DATA_ROOT}/data-pipeline/shared/geoadmin/`. The app does not
+require it.
+
+**Dependencies.** The runtime virtual environment already provides pandas,
+numpy, geopandas, rasterio, rasterstats, scipy, and pyarrow. Add the dashboard
+extras:
+
+```bash
+export DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime
+PY="${DATA_PIPELINE_DATA_ROOT}/data-pipeline/.venv/bin/python"
+"${PY}" -m pip install -r \
+  my-farm-advisor/eda/grower-intelligence-dashboard/requirements.txt
+```
+
+**Run the dashboard.**
+
+```bash
+"${PY}" -m streamlit run \
+  my-farm-advisor/eda/grower-intelligence-dashboard/src/app.py \
+  --server.headless true --server.port 8501 --server.address 0.0.0.0
+```
+
+In a local terminal, open `http://localhost:8501`. In a remote Coder workspace,
+forward port `8501` from the Coder dashboard or VS Code/Cursor **Ports** panel,
+or open `https://8501--<agent>--<workspace>--<owner>.<coder-domain>` (or run
+`ssh -L 8501:localhost:8501 <workspace-host>`).
+
+**Build the portable data package and preview.**
+
+```bash
+WORKFLOW="my-farm-advisor/eda/grower-intelligence-dashboard"
+
+"${PY}" "${WORKFLOW}/src/build_dataset.py" \
+  --grower-slug il-grower --grower-slug ia-grower --grower-slug ne-grower \
+  --output-dir "${WORKFLOW}/examples/output"
+
+"${PY}" "${WORKFLOW}/src/make_preview.py" \
+  --grower-slug il-grower \
+  --output "${WORKFLOW}/examples/output/dashboard_preview_il-grower.png"
+```
+
+**Review artifacts and documentation.**
+
+- [Final project report](FINAL_PROJECT_REPORT.md) — project overview, dataset
+  description, dashboard explanation, analytical interpretation, AI usage,
+  reproducibility, and data dictionary.
+- [Workflow README](my-farm-advisor/eda/grower-intelligence-dashboard/README.md)
+  — runbook, data locations, dependencies, outputs, and limitations.
+- [Illinois KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_il-grower.csv)
+  — one-row KPI summary for `il-grower`.
+- [All-grower KPI summary](my-farm-advisor/eda/grower-intelligence-dashboard/examples/output/kpi_summary_all_growers.csv)
+  — one-row-per-grower comparison.
+- Generated data packages under `examples/output/<grower>/` are gitignored;
+  runtime data and large geospatial payloads are never committed.
+
+**Validation.**
+
+```bash
+DATA_PIPELINE_DATA_ROOT=/absolute/path/to/my-farm-advisor-runtime \
+  "${PY}" -m unittest discover \
+  -s my-farm-advisor/eda/grower-intelligence-dashboard/tests -v
+./scripts/validate.sh
+```
+
 ## Repository layout
 
 ```text

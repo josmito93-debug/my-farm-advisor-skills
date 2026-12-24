@@ -1,0 +1,414 @@
+{
+  "workflow": "field-season-storylines",
+  "version": "1.0.0",
+  "generated_utc": "2026-11-23T21:40:12.632287+00:00",
+  "script": "generate_field_season_storylines.py",
+  "script_sha256": "5e95d9695954b7841758e850881bd1f7368fa0d84f1274e7efed137fda79c6f1",
+  "pipeline_root": "/home/coder/my-farm-advisor-runtime/data-pipeline",
+  "field_root": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763",
+  "grower_slug": "il-grower",
+  "farm_slug": "il-grower-illinois",
+  "field_slug": "osm-1499317763",
+  "years": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "thresholds": {
+    "gdd_base_c": 10.0,
+    "gdd_cap_c": 30.0,
+    "heat_threshold_c": 32.0,
+    "extreme_heat_c": 35.0,
+    "frost_threshold_c": 0.0,
+    "cool_threshold_c": 5.0,
+    "cool_run_days": 3,
+    "heavy_rain_mm": 25.0,
+    "wet_spell_days": 3,
+    "dry_spell_days": 14,
+    "greenup_delta": 0.15,
+    "dip_delta": -0.1,
+    "min_rel_coverage": 0.35
+  },
+  "inputs": [
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210301/sentinel_20210301_ndvi.tif",
+      "sha256": "437f5dfc64a8d96d01aceac7db2c766a4551cd27caf7097f63207b3a0d617984"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210430/sentinel_20210430_ndvi.tif",
+      "sha256": "6e8fac3661dfa0252ac418fd253d0703679207236b2b13d04c1cf543b7bf9a25"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210530/sentinel_20210530_ndvi.tif",
+      "sha256": "2fbc8041e6e613cba4fbcf7a0c281d7af13e0bbb0cc97fe7f42c539cb2ffc70d"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210604/sentinel_20210604_ndvi.tif",
+      "sha256": "f8e3a5d210677a5d1a3320616d7cf449ecdaa8faf5a4c60fb225a85c16240299"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210704/sentinel_20210704_ndvi.tif",
+      "sha256": "5d6ae97ae40dfcb7642ca6efccfa13a9f31a3cb5f4785c6118c9efefd2fd5bc3"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210808/sentinel_20210808_ndvi.tif",
+      "sha256": "1f08fefb69a4b2fc62cab38a54b39aea7d18a3816f4a85ced04c26b95b6d1fec"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2021/sentinel_20210912/sentinel_20210912_ndvi.tif",
+      "sha256": "ea227f51611e94eeac13344e0552af53c1c23debeda4d4cf480251fa664c8c62"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220316/sentinel_20220316_ndvi.tif",
+      "sha256": "040008b36f2b2a8a1d90a7d146b645f36dfbbc1ced5e6b2bd0551b48daa8babf"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220530/sentinel_20220530_ndvi.tif",
+      "sha256": "7bd51145dcf94f282dee7606c5c1d241346cf07e68715285f743148c2f2be55f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220619/sentinel_20220619_ndvi.tif",
+      "sha256": "154cbf6d7982246ee4ad9128337b6d4b32c0da610a412b310cc92645f05e960f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220714/sentinel_20220714_ndvi.tif",
+      "sha256": "820d87006cd9b7e6bb19dc5c44dcc7c6a97fbbce07bdc230cb9f9cf42fe4343f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220818/sentinel_20220818_ndvi.tif",
+      "sha256": "240f46601777c15dd3d5221e768470383f0740de00055c4d26aa68c6704244fb"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20220927/sentinel_20220927_ndvi.tif",
+      "sha256": "671b867df9bfe2d59e7bf4cade8328e921bd87963400635404eb1322dba9dddc"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20221002/sentinel_20221002_ndvi.tif",
+      "sha256": "6e7c3472f5757415998b7a63011cfffe7f11bc08a083429e2ef5f4ed09235dac"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2022/sentinel_20221106/sentinel_20221106_ndvi.tif",
+      "sha256": "2be61476167ddbb8e2450d86a3747edb349aa89c0f9ad1a07ab3eeedf63b510a"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230326/sentinel_20230326_ndvi.tif",
+      "sha256": "87c0212e96d8e5d3d1fa843d92b51959f11c8f9e09ca2761c81e102771f03bbf"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230415/sentinel_20230415_ndvi.tif",
+      "sha256": "af899f9410f59a929766523f1f42b7d13e22a2852c8c830c93af9361c7046910"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230505/sentinel_20230505_ndvi.tif",
+      "sha256": "8f9f0b1fc441a8ccb3ae4829d26b3f5588863fa866534ec39238ab180c2e8580"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230609/sentinel_20230609_ndvi.tif",
+      "sha256": "d069aa7f0ef202b19671cf95834790e3ae5607973d2a600fef1772726080d444"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230719/sentinel_20230719_ndvi.tif",
+      "sha256": "3897dd84bd9f785ed02056c67f183d438661cdc0d7488ff3c57569f118b84f3c"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230828/sentinel_20230828_ndvi.tif",
+      "sha256": "4e4ac9ae8924a9a838fbbbac8c7064cd291ccec6f6adb8d719a192fafa0879db"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20230902/sentinel_20230902_ndvi.tif",
+      "sha256": "b9cb44703adf79d45c68f99a3784e50588c3a8516ec60e6bbfee03ac90e363f8"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2023/sentinel_20231002/sentinel_20231002_ndvi.tif",
+      "sha256": "931faff11c17db00214262afe6416f53ba5fdb752e98eea2948605ccbb9417bb"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240310/sentinel_20240310_ndvi.tif",
+      "sha256": "2998bab363300043a234ddeb8550c917bc6095cfe671f2acb0fd0ad105af4c1d"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240519/sentinel_20240519_ndvi.tif",
+      "sha256": "38e956119bb4f21578ccf4cb8b1421047099cac71c9d36eb95d52e1f6e143eb4"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240613/sentinel_20240613_ndvi.tif",
+      "sha256": "9e521e6ed441dda57e3632e0530071e1d2ccdd16dee024fb6797fabdc87b1a9b"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240713/sentinel_20240713_ndvi.tif",
+      "sha256": "5a64d5746d7ff0c4ff56ed324b342acde76aacd985855f44b557c729a96df5ca"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240827/sentinel_20240827_ndvi.tif",
+      "sha256": "6b93cf0f536168aaa46a758f3e86f0e1aab3c667753a43043c60e97ca09431e6"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20240911/sentinel_20240911_ndvi.tif",
+      "sha256": "d8b411f889cd7d4736012a78778604cd4fbb160cd531f745af72d9360123aa88"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20241011/sentinel_20241011_ndvi.tif",
+      "sha256": "a41d202e28a9df4d2d0f75780fd7bae6f3dcbcc88f1db50eb10465e8f6a51a17"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2024/sentinel_20241110/sentinel_20241110_ndvi.tif",
+      "sha256": "5ee5f994e22a4149649f42d5e4598bf2ef1cc5bda2b56a756bf53bf2d66350ea"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250310/sentinel_20250310_ndvi.tif",
+      "sha256": "d7a878c774260e16528401712921b394844e26d513c5a563d648f129cec99a26"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250424/sentinel_20250424_ndvi.tif",
+      "sha256": "ab1a9ace1c7d1e5fd43ec3cd9fdb754984dba979259b6050907dd44d028ac89f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250509/sentinel_20250509_ndvi.tif",
+      "sha256": "e34c9504ddd16e09dd3679cc6921e5007911376073fc33d78905b1261a643f4f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250610/sentinel_20250610_ndvi.tif",
+      "sha256": "48b32ca18c767aeb459a9e7009ef21ff3ab8bc77b4e0fc9456f1cdc360361980"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250708/sentinel_20250708_ndvi.tif",
+      "sha256": "596c4ef3702acf057f7b82d5b3dd9e87e5b647b8f2ca7d5519abf75d461dee14"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250809/sentinel_20250809_ndvi.tif",
+      "sha256": "9378770c80cf68bf1ebba5a3881bb597a90c7533dc2a9fd072dc3154a9203986"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20250926/sentinel_20250926_ndvi.tif",
+      "sha256": "a28b64fc3869d670d9c9ab0afdb2fd450e8bf1a0f9ea54731c0d0deeedaa8891"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20251031/sentinel_20251031_ndvi.tif",
+      "sha256": "03deffd42bfd28a3226b05d64b2bd9bdb03639767671b0b06000334a7d618dd9"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/satellite/sentinel/2025/sentinel_20251105/sentinel_20251105_ndvi.tif",
+      "sha256": "63d71dfcfb0649d91d8a0617b3a97eba0325d5e82211d19271018f78e806b1ae"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/weather/daily_weather.csv",
+      "sha256": "e10bbe36d857f8506a0fdd7ad2f57c3b594f3c93f0bc193b2420b423d5d936e4"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/fields/osm-1499317763/boundary/field_boundary.geojson",
+      "sha256": "205e121b949832662c181efaadda20948f42f4bb9b936d0401c1aed2e44a5938"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/derived/tables/il_grower_illinois_2021_cdl.csv",
+      "sha256": "65800c521643e00acef58c15b1d21f4abaad12db0acc8a45b4566bacce7f7acc"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/derived/tables/il_grower_illinois_2022_cdl.csv",
+      "sha256": "33f8cead663f1a3bd9917bdd591675ac38068390f627857ed202960bb7952a4f"
+    },
+    {
+      "path": "growers/il-grower/farms/il-grower-illinois/derived/tables/il_grower_illinois_2023_cdl.csv",
+      "sha256": "62b79b69c61995b4b47d97437ffbf33950571b7c295dd9f4f2c1ee9fa6f62e58"
+    }
+  ],
+  "metrics": [
+    {
+      "year": 2021,
+      "crop_name": "Corn",
+      "crop_pct": 74.7,
+      "ndvi_scene_count": 7,
+      "ndvi_usable_scenes": 6,
+      "ndvi_low_coverage_scenes": 1,
+      "ndvi_peak": 0.7769,
+      "ndvi_peak_date": "2021-07-04",
+      "season_precip_mm": 817.06,
+      "total_precip_mm": 1083.98,
+      "gdd_total": 2195.0,
+      "gdd_season": 2077.2,
+      "heat_days": 9,
+      "extreme_heat_days": 0,
+      "heat_max_c": 33.72,
+      "heat_max_date": "2021-08-24",
+      "frost_days": 128,
+      "frost_last_spring": "2021-04-22",
+      "frost_first_fall": "2021-11-01",
+      "precip_missing_days": 0,
+      "gdd_base_c": 10.0,
+      "gdd_cap_c": 30.0
+    },
+    {
+      "year": 2022,
+      "crop_name": "Soybeans",
+      "crop_pct": 74.27,
+      "ndvi_scene_count": 8,
+      "ndvi_usable_scenes": 8,
+      "ndvi_low_coverage_scenes": 0,
+      "ndvi_peak": 0.6603,
+      "ndvi_peak_date": "2022-08-18",
+      "season_precip_mm": 536.79,
+      "total_precip_mm": 827.01,
+      "gdd_total": 2132.3,
+      "gdd_season": 2005.4,
+      "heat_days": 18,
+      "extreme_heat_days": 0,
+      "heat_max_c": 34.44,
+      "heat_max_date": "2022-09-21",
+      "frost_days": 125,
+      "frost_last_spring": "2022-04-27",
+      "frost_first_fall": "2022-10-18",
+      "precip_missing_days": 0,
+      "gdd_base_c": 10.0,
+      "gdd_cap_c": 30.0
+    },
+    {
+      "year": 2023,
+      "crop_name": "Corn",
+      "crop_pct": 76.42,
+      "ndvi_scene_count": 8,
+      "ndvi_usable_scenes": 8,
+      "ndvi_low_coverage_scenes": 0,
+      "ndvi_peak": 0.5661,
+      "ndvi_peak_date": "2023-07-19",
+      "season_precip_mm": 524.24,
+      "total_precip_mm": 859.38,
+      "gdd_total": 2117.3,
+      "gdd_season": 2012.2,
+      "heat_days": 26,
+      "extreme_heat_days": 2,
+      "heat_max_c": 36.6,
+      "heat_max_date": "2023-07-27",
+      "frost_days": 113,
+      "frost_last_spring": "2023-04-24",
+      "frost_first_fall": "2023-10-30",
+      "precip_missing_days": 0,
+      "gdd_base_c": 10.0,
+      "gdd_cap_c": 30.0
+    },
+    {
+      "year": 2024,
+      "crop_name": "Unclassified / CDL not available",
+      "crop_pct": null,
+      "ndvi_scene_count": 8,
+      "ndvi_usable_scenes": 8,
+      "ndvi_low_coverage_scenes": 0,
+      "ndvi_peak": 0.6234,
+      "ndvi_peak_date": "2024-08-27",
+      "season_precip_mm": 645.39,
+      "total_precip_mm": 1019.77,
+      "gdd_total": 2300.3,
+      "gdd_season": 2117.6,
+      "heat_days": 20,
+      "extreme_heat_days": 3,
+      "heat_max_c": 36.15,
+      "heat_max_date": "2024-08-27",
+      "frost_days": 99,
+      "frost_last_spring": "2024-04-25",
+      "frost_first_fall": "2024-11-21",
+      "precip_missing_days": 0,
+      "gdd_base_c": 10.0,
+      "gdd_cap_c": 30.0
+    },
+    {
+      "year": 2025,
+      "crop_name": "Unclassified / CDL not available",
+      "crop_pct": null,
+      "ndvi_scene_count": 9,
+      "ndvi_usable_scenes": 8,
+      "ndvi_low_coverage_scenes": 1,
+      "ndvi_peak": 0.6197,
+      "ndvi_peak_date": "2025-08-09",
+      "season_precip_mm": 592.24,
+      "total_precip_mm": 801.34,
+      "gdd_total": 2255.3,
+      "gdd_season": 2109.9,
+      "heat_days": 33,
+      "extreme_heat_days": 0,
+      "heat_max_c": 34.87,
+      "heat_max_date": "2025-08-15",
+      "frost_days": 115,
+      "frost_last_spring": "2025-04-09",
+      "frost_first_fall": "2025-10-24",
+      "precip_missing_days": 0,
+      "gdd_base_c": 10.0,
+      "gdd_cap_c": 30.0
+    }
+  ],
+  "callouts": {
+    "2021": [
+      "NDVI peaked at 0.78 on Jul 04",
+      "Rapid green-up +0.50 between Jun 04 and Jul 04",
+      "Heaviest rain 63 mm on Oct 24",
+      "9 heat-stress day(s) >= 32 C (max 33.7 C on Aug 24)",
+      "last spring frost Apr 22; first fall frost Nov 01",
+      "Cool period: 11 nights <= 5 C (Apr 13-Apr 23)"
+    ],
+    "2022": [
+      "NDVI peaked at 0.66 on Aug 18",
+      "Rapid green-up +0.33 between Jun 19 and Jul 14",
+      "Heaviest rain 40 mm on Oct 25",
+      "18 heat-stress day(s) >= 32 C (max 34.4 C on Sep 21)",
+      "last spring frost Apr 27; first fall frost Oct 18",
+      "Cool period: 9 nights <= 5 C (Apr 12-Apr 20)"
+    ],
+    "2023": [
+      "NDVI peaked at 0.57 on Jul 19",
+      "Rapid green-up +0.29 between Jun 09 and Jul 19",
+      "Heaviest rain 51 mm on Aug 05",
+      "26 heat-stress day(s) >= 32 C (max 36.6 C on Jul 27)",
+      "last spring frost Apr 24; first fall frost Oct 30",
+      "Cool period: 9 nights <= 5 C (Oct 28-Nov 05)"
+    ],
+    "2024": [
+      "NDVI peaked at 0.62 on Aug 27",
+      "Rapid green-up +0.36 between Jun 13 and Jul 13",
+      "Heaviest rain 56 mm on Jul 09",
+      "20 heat-stress day(s) >= 32 C (max 36.1 C on Aug 27)",
+      "last spring frost Apr 25; first fall frost Nov 21",
+      "Cool period: 6 nights <= 5 C (Apr 02-Apr 07)"
+    ],
+    "2025": [
+      "NDVI peaked at 0.62 on Aug 09",
+      "Rapid green-up +0.31 between Jun 10 and Jul 08",
+      "Heaviest rain 55 mm on Jun 04",
+      "33 heat-stress day(s) >= 32 C (max 34.9 C on Aug 15)",
+      "last spring frost Apr 09; first fall frost Oct 24",
+      "Cool period: 7 nights <= 5 C (Apr 06-Apr 12)"
+    ]
+  },
+  "outputs": {
+    "dashboard_2021": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2021.png",
+      "bytes": 383565
+    },
+    "dashboard_2022": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2022.png",
+      "bytes": 400505
+    },
+    "dashboard_2023": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2023.png",
+      "bytes": 387862
+    },
+    "dashboard_2024": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2024.png",
+      "bytes": 384214
+    },
+    "dashboard_2025": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_2025.png",
+      "bytes": 391614
+    },
+    "events_csv": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_events.csv",
+      "bytes": 42761
+    },
+    "summary_csv": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_il-grower_osm-1499317763_summary.csv",
+      "bytes": 2326
+    },
+    "contact_sheet": {
+      "path": "/home/coder/workspace/my-farm-advisor-skills/my-farm-advisor/eda/field-season-storylines/examples/output/field_season_contact_sheet_il-grower_osm-1499317763_2021-2025.png",
+      "bytes": 250558
+    }
+  }
+}

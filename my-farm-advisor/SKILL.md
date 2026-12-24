@@ -30,6 +30,7 @@ Open the subtree index that matches the request:
 
 - [Admin](admin/INDEX.md)
 - [Data Sources](data-sources/INDEX.md)
+- [Grower Web Map](data-pipeline/grower-web-map/INDEX.md)
 - [EDA](eda/INDEX.md)
 - [Field Management](field-management/INDEX.md)
 - [Imagery](imagery/INDEX.md)
@@ -47,11 +48,13 @@ Open the subtree index that matches the request:
   (decision table in `soil/soil-routing.md`; verified endpoints in
   [references/non-us-soil-sources.md](references/non-us-soil-sources.md)). No silent cross-border fills.
 - Use **Terrain** for DEM source policy, elevation provenance, and terrain derivatives.
-- Use **EDA** for exploration, comparisons, correlations, visualization, and time series.
+- Use **EDA** for exploration, comparisons, correlations, visualization, time series, single-field
+  season NDVI + weather storylines, and the grower-level KPI/map/climate/soil/canopy dashboard.
 - Use **Data Sources** for canonical data rebuilds and farm-level intelligence reporting.
 - Use **Strategy** for maturity planning and crop-strategy decisions.
 - Use **Weather** for NASA POWER weather acquisition and downstream farm weather analysis.
 - Use **Admin** for geospatial administration and browser-based interactive map workflows.
+- Use **Grower Web Map** for generating interactive browser-based HTML maps from actual runtime field boundary polygons.
 - Use **Data Pipeline** for real field-boundary polygons when setting up demo farms or new countries:
   US → USDA CSB hosted GeoParquet (pyarrow row-group-stat pruning, no whole-file download),
   AU/CA/EU → OSM `landuse=farmland` via Overpass. The repository contract every boundary source
